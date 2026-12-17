@@ -99,7 +99,9 @@ on build 2405 (rule 3 below).
   started in the three runs on build 2388, and 314, 310 and 315 ms on build 2405, with one removal record, so Preact never moved it.
 - **A poll that lands during an exit**, with another change, leaves the ghost and its exit as they were: same element,
   same place, still paused at 150 ms where the test held it. Let go, the exit ends and the ghost goes.
-- **A GO TO KEYBOARD that leaves keeps breathing through its exit**, with the same `CSSAnimation` and no restart.
+- **A GO TO KEYBOARD that leaves keeps breathing through its exit**, with the same `CSSAnimation` and no restart: at
+  the start of its exit, and again with the exit held at 150 ms while the breath ran on for 300 ms, when the breath had
+  moved by exactly the time that passed.
 
 ## What the page stories MUST know
 
@@ -108,24 +110,27 @@ on build 2405 (rule 3 below).
    ghost, so the exit played on a copy that was never on screen. The test caught it.
 2. **WebKit starts a CSS animation again when its element is moved in the document.** Measured on both builds: GO TO
    KEYBOARD moved with `insertBefore` got a new `CSSAnimation` whose `currentTime` went from 719 to 725 ms back to 0 on
-   build 2388, and from 717 to 718 ms back to 0 on build 2405. Preact moves elements to make
-   a keyed reorder, so a breathing element MUST NOT be the one it moves. GO TO KEYBOARD is always first, and Preact
-   left the first child in place in every reorder tried. A ghost MUST keep its old place in the array: put at the end,
-   it was moved there, which would restart a leaving GO TO KEYBOARD's breath. `page-hooks.md` already asks that a new
+   build 2388, and from 717 to 718 ms back to 0 on build 2405. Preact moves elements to make a keyed reorder, so a
+   breathing element MUST NOT be the one it moves. GO TO KEYBOARD is always first, and Preact left the first child in
+   place in both reorders tried: 3a, and step 4 of test 2. That is two cases, not a property of Preact's diff, so the
+   page stories' own cases MUST keep checking it. A ghost MUST keep its old place in the array: put at the end, it was
+   moved there, which would restart a leaving GO TO KEYBOARD's breath. `page-hooks.md` already asks that a new
    breathing element take the breath up where the old one was; setting its `startTime` from the dot's, as rule 3 says,
    would do that, but the spike did not try it on a moved element.
 3. **Set a breath's `startTime`, never its `currentTime`, to put it on the dot's clock (WebKit).** A CSS animation that
    was made in the same task is still pending. WebKit took a `currentTime` set on it, then settled it a frame later
    off, so the next poll's step made it jump: 24 to 26 ms in three runs on build 2388, measured again with the
-   `currentTime` sync put back for that purpose, and 10 ms on build 2405. A `startTime` set on it settles it at once, before any paint.
+   `currentTime` sync put back for that purpose, and 10 ms on build 2405. A `startTime` set on it settles it at once,
+   before any paint.
 4. **A poll's answer SHOULD be drawn with `render()` from the poll's own code, not through component state.**
    `render()` is synchronous, so the places before and after can be read around it in one task, which the move needs and
    which `page-hooks.md` asks of the glide around the warning line ("Starts in the same task as the change of the line's
    text"). `setState` and hooks draw later, on Preact's own schedule; the spike did not use them, and reading places
    around them would need `getSnapshotBeforeUpdate` or a layout effect.
-5. **The spike takes a ghost out in its exit's `finish` event**, which Web Animations sends before the frame is painted,
-   so that the ghost does not show back at its old place for a frame. That was not measured. The ghost is drawn by Preact, and a second `render()` without it takes
-   it out.
+
+**A note, not a rule, because it was not measured:** the spike takes a ghost out in its exit's `finish` event, which Web
+Animations sends before the frame is painted, so that the ghost does not show back at its old place for a frame. The
+ghost is drawn by Preact, and a second `render()` without it takes it out.
 
 ## What the spike did not try
 
@@ -133,6 +138,10 @@ The spike proves the three things the card asks and nothing more. Not tried: red
 Health box's fades, the glide around the warning line, the glide that resizes slots and Title lines, the iPad, and a
 second change of places while a glide is still running (the spike reads places with the moves in them). Those are the
 page stories' own cases in turns 2 and 3.
+
+**The spike moves GO TO KEYBOARD sideways, like a project's Card, and 1.0 does not.** 1.0 drops it in from above and
+takes it away upward, with `translateY(...)` (UX-179; `page-hooks.md`, "A Card's move"). A page story MUST NOT copy the
+spike's sideways move for GO TO KEYBOARD.
 
 ## How it was run
 
@@ -147,8 +156,12 @@ times in a row from a clean build on each build of WebKit on 2026-12-17, and pas
 
 | Playwright | WebKit | When | Result |
 | --- | --- | --- | --- |
+| 1.65.1, the suite's | 27.2, build 2388 | 5:51pm EST | 7 of 7, three times, in 13.7 to 14.0 s |
 | 1.65.1, the suite's | 27.2, build 2388 | 5:46pm EST | 7 of 7, three times, in 13.1 to 13.8 s |
 | 1.66.0 | 27.2, build 2405 | 5:43pm EST | 7 of 7, three times, in 13.2 to 13.6 s |
+
+The 5:51pm runs are of the test as it stands. The earlier ones are of the same test before 3d also looked at the breath
+with the exit held at 150 ms; the numbers in this page are from them, and the 5:51pm runs passed the same checks.
 
 **Earlier runs failed, and each failure is in this page.** The ghost in a second array (rule 1) and the pending breath
 (rule 3) failed the test before they were fixed. A first set of three runs then failed once, in run 2: the breath test

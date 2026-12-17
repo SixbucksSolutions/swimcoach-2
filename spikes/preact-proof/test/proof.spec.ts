@@ -418,6 +418,43 @@ test("3d. A GO TO KEYBOARD that leaves keeps its breath, unrestarted, through it
   expect(r.cls).toBe("pc kbd ghost");
   expect(r.same).toBe(true);
   expect(r.ct).toBeGreaterThan(100);
+
+  // Partway through: hold the exit at 150 ms, let the breath run on, and look again.
+  const t0 = await page.evaluate(() => {
+    const w = window as unknown as { __kept: Record<string, Element>; __calls: { el: Element; anim: Animation }[]; __breaths: Animation[] };
+    const exit = w.__calls.find((c) => c.el === w.__kept.kbd)?.anim as Animation;
+    exit.pause();
+    exit.currentTime = 150;
+    return { t: document.timeline.currentTime as number, ct: (w.__breaths[1] as Animation).currentTime as number };
+  });
+  await page.waitForTimeout(300);
+  const m = await page.evaluate(() => {
+    const w = window as unknown as { __kept: Record<string, Element>; __calls: { el: Element; anim: Animation }[]; __breaths: Animation[] };
+    const el = w.__kept.kbd as Element;
+    const exit = w.__calls.find((c) => c.el === el)?.anim as Animation;
+    const breath = el.getAnimations().find((a) => a instanceof CSSAnimation);
+    return {
+      connected: el.isConnected,
+      exit: [exit.playState, exit.currentTime],
+      same: breath === w.__breaths[1],
+      state: breath?.playState,
+      t: document.timeline.currentTime as number,
+      ct: breath?.currentTime as number,
+    };
+  });
+  expect(m.connected).toBe(true);
+  expect(m.exit).toEqual(["paused", 150]);
+  expect(m.same).toBe(true);
+  expect(m.state).toBe("running");
+  // The breath moved on by exactly the time that passed while the exit was held: no restart and no jump.
+  const moved = m.ct - t0.ct - (m.t - t0.t);
+  expect(Math.min(Math.abs(moved % 2000), 2000 - Math.abs(moved % 2000))).toBeLessThan(1);
+  expect(m.ct - t0.ct).toBeGreaterThan(200);
+
+  await page.evaluate(() => {
+    const w = window as unknown as { __kept: Record<string, Element>; __calls: { el: Element; anim: Animation }[] };
+    w.__calls.find((c) => c.el === w.__kept.kbd)?.anim.play();
+  });
   await expect.poll(() => page.evaluate(() => (window as unknown as { __kept: Record<string, Element> }).__kept.kbd?.isConnected)).toBe(false);
 });
 
