@@ -6,6 +6,12 @@ RFC 2119 keywords; the capitals are load-bearing.
 > a throwaway stand-in over the test Worker `swimcoach-test` and takes it off again, the way section 4 of 2.0's plan
 > swaps 2.0 over 1.0. The results go back to the architect, and into `docs/proofs/swap.md` in `swimcoach-2`.
 
+**Step 1 decides between two paths, and one of them is one way for `swimcoach-test`.** If Cloudflare shows the live
+2026-11-14 build declaring `Board` through `exports`, the swap runs on it as it is. If it shows `migrations`, or cannot
+tell, step 1 first deploys current 1.0 to it, and **after that `swimcoach-test` can no longer go back to its 2026-11-14
+build, or to the `migrations` array.** The architect decided both paths on 2026-12-17. Whether the upgrade also needs
+Terry's OK is yours to decide before step 1 takes it.
+
 ## What it proves
 
 2.0's plan says 2.0 can be deployed as the same Worker as 1.0 and taken off at once, with 1.0's board as it was,
@@ -18,11 +24,12 @@ repeats that same live entry. This run checks it on `swimcoach-test`, both ways:
 2. **Back:** `wrangler rollback` to the version recorded first puts 1.0 back, and 1.0's board at a fixed test-clock
    time is byte for byte what it was before.
 
-**Step 1 first brings `swimcoach-test` up to current 1.0.** Its live build is from 2026-11-14 and serves API
-`2026-11-14`. Cloudflare says "Rollbacks cannot cross a lifecycle change", and that a Worker deployed with `exports`
-"cannot return to the legacy `migrations` array". Production already runs 1.0 on `exports`, so the swap is proven
-from the same place turn 8 starts from: current 1.0 on `exports`. That step is one way: `swimcoach-test` cannot go
-back to its 2026-11-14 build afterward.
+**Why step 1 checks first.** Cloudflare says "Rollbacks cannot cross a lifecycle change", and that a Worker deployed
+with `exports` "cannot return to the legacy `migrations` array". 1.0's config moved from `migrations` to `exports` on
+2026-11-13, the day before `swimcoach-test`'s live build was deployed, but which form that deploy used is not
+recorded. If it used `migrations`, the stand-in's deploy would convert the Worker one way and the rollback would very
+likely be refused. The upgrade path removes the doubt by putting current 1.0 on `exports` first, which is where
+production stands and where turn 8 starts.
 
 ## The rules of this run
 
@@ -62,7 +69,7 @@ New-Item -ItemType Directory -Force $Rec | Out-Null
 ```
 
 - `git status --porcelain` MUST print nothing, and `HEAD` MUST equal `origin/main`. If not, stop and report it:
-  step 1 deploys what this checkout holds.
+  1.3 MAY deploy what this checkout holds.
 - The hash printed MUST equal `$ExpectedStandIn`. If it does not, the clone's line endings were changed: stop and
   report it.
 - Then pick the Durable Object update mode. A recent wrangler defers a Durable Object's new code by up to five
@@ -76,19 +83,44 @@ if (& $Wr deploy --help 2>&1 | Select-String -SimpleMatch 'durable-objects-code-
 "Durable Object update mode flag: $($DoMode -join ' ')"
 ```
 
-## 1. Bring `swimcoach-test` up to current 1.0
+## 1. Find how `swimcoach-test` declares `Board`, and upgrade it if it must
 
-This is the one-way step. Nothing before it has changed anything.
+Nothing before the deploy in 1.3 changes anything.
+
+### 1.1 Record the live build
 
 ```powershell
 & $Wr deployments status --name swimcoach-test 2>&1 | Tee-Object (Join-Path $Rec '1-old-status.txt')
 & $Wr versions list --name swimcoach-test 2>&1 | Tee-Object (Join-Path $Rec '1-old-versions.txt')
+$Live = ((& $Wr deployments status --name swimcoach-test --json 2>$null | Out-String) | ConvertFrom-Json).versions[0].version_id
+"Live: $Live"
 & $Probe -Path '/healthz' -Out (Join-Path $Rec '1-old-healthz.json')
 & $Probe -Path "$OldApi/state" -Out (Join-Path $Rec '1-old-state.json')
 ```
 
-- Expected: one version at 100%, and both probes answer `200` with `stand-in header absent`. A `302`, `401` or
-  `403` means the token in `cli-test.json` is not let through: stop and report it. Nothing has changed.
+- Expected: one version at 100%, which is `$Live`, and both probes answer `200` with `stand-in header absent`. If
+  the JSON does not parse, set `$Live` by hand from `1-old-status.txt`. A `302`, `401` or `403` means the token in
+  `cli-test.json` is not let through: stop and report it.
+
+### 1.2 Read the live version's declaration from Cloudflare
+
+```powershell
+& $Wr versions view $Live --name swimcoach-test --json 2>&1 | Out-File -Encoding utf8 (Join-Path $Rec '1-live-version.json')
+Select-String -Pattern 'migration|export|durable|Board|storage|sqlite' (Join-Path $Rec '1-live-version.json')
+```
+
+Choose the path from what it shows, and write the lines that decided it into the report:
+
+| The version record shows | Path |
+| --- | --- |
+| `Board` declared through `exports`, as a Durable Object with `sqlite` storage, and no migration tag or `migrations` | **As is:** run `$Path = 'as-is'; $Api = $OldApi`, skip 1.3, and go to step 2 |
+| A migration tag or a `migrations` entry, or no declaration of the class at all | **Upgrade:** run `$Path = 'upgrade'`, then 1.3 |
+
+When in doubt, it is the upgrade path.
+
+### 1.3 Upgrade path only: bring `swimcoach-test` up to current 1.0
+
+**This is the one-way step.**
 
 ```powershell
 & $Wr deploy --env test --message 'swap proof 0119: swimcoach-test to current 1.0' @DoMode 2>&1 |
@@ -105,18 +137,19 @@ do {
 $keys = { param($f) ((Get-Content -Raw $f | ConvertFrom-Json).milestones | ForEach-Object { "$($_.project)|$($_.milestone)" } | Sort-Object) -join "`n" }
 $old = & $keys (Join-Path $Rec '1-old-state.json')
 $new = & $keys (Join-Path $Rec '1-new-state.json')
-"Milestones before: $(($old -split "`n").Count), after: $(($new -split "`n").Count), same: $($old -eq $new)"
+"Milestones before: $(@($old -split "`n" | Where-Object { $_ }).Count), after: $(@($new -split "`n" | Where-Object { $_ }).Count), same: $($old -eq $new)"
 ```
 
 - Expected: the deploy succeeds and names `swimcoach-test`, a new version is at 100%, `$Api/state` answers `200`
-  within 90 seconds, and the last line ends `same: True`: every milestone on the test board survived.
-- If the deploy fails, check `1-new-status.txt`. If the old version is still at 100%, nothing changed: stop and
-  report it. That refusal is itself the finding.
+  within 90 seconds, and the last line ends `same: True`: every milestone on the test board survived, read through
+  each build's own API date.
+- If the deploy fails, check `1-new-status.txt`. If `$Live` is still at 100%, nothing changed: stop and report it.
+  That refusal is itself the finding.
 - If the milestones differ, stop and report both state files. Do not go on to step 2.
 
 ## 2. Record 1.0 as it is
 
-This step changes nothing but one marker milestone on the test board. `$Before` is the version step 1 deployed.
+This step changes nothing but, when the board is empty, one marker milestone on it.
 
 ```powershell
 & $Wr deployments status --name swimcoach-test 2>&1 | Tee-Object (Join-Path $Rec '2-status.txt')
@@ -129,7 +162,7 @@ $Before = $Status.versions[0].version_id
 
 - **Exactly one version MUST be at 100%.** If there are two, a gradual deployment is under way: stop here and report
   it. Nothing has changed.
-- `$Before` MUST be the version step 1 deployed, as `1-new-status.txt` shows it.
+- `$Before` MUST be `$Live` on the as-is path, and the version 1.3 deployed on the upgrade path.
 - If the JSON does not parse, set `$Before` by hand to the version ID that `2-status.txt` shows at 100%.
 
 ```powershell
@@ -142,22 +175,28 @@ $Before = $Status.versions[0].version_id
   with `stand-in header absent`. That is 1.0 answering.
 - Anything else: stop, run step 7, and report it. Nothing else has changed.
 
-Now put a marker milestone on the board, so the board compared in step 6 is not empty, and record the board twice
-at one fixed test-clock time:
+Now make sure the board compared in step 6 is not empty: if it has no milestone, put a marker milestone on it. Then
+record the board twice at one fixed test-clock time:
 
 ```powershell
-& $Probe -Method POST -Path "$Api/report" -BodyFile (Join-Path $Spike 'seed-report.json') -Out (Join-Path $Rec '2-seed.json')
+$Seeded = $false
+if (@((Get-Content -Raw (Join-Path $Rec '2-state-live.json') | ConvertFrom-Json).milestones).Count -eq 0) {
+  & $Probe -Method POST -Path "$Api/report" -BodyFile (Join-Path $Spike 'seed-report.json') -Out (Join-Path $Rec '2-seed.json')
+  $Seeded = ($LASTEXITCODE -eq 0)
+}
+"Seeded: $Seeded"
 Start-Sleep -Seconds 2
 $T = [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 "T: $T" | Tee-Object (Join-Path $Rec '2-T.txt')
 & $Probe -Path "$Api/state" -TestNow $T -Out (Join-Path $Rec '2-board-a.json')
 & $Probe -Path "$Api/state" -TestNow $T -Out (Join-Path $Rec '2-board-b.json')
-Select-String -SimpleMatch -Quiet 'SWAP PROOF 0119' (Join-Path $Rec '2-board-a.json')
+"Milestones at T: $(@((Get-Content -Raw (Join-Path $Rec '2-board-a.json') | ConvertFrom-Json).milestones).Count)"
 ```
 
-- The seed MUST answer `2xx`, the last line MUST print `True`, and the two board files MUST have the same SHA-256.
-  If the two differ, something else is writing to the board, or its answer at a fixed time is not stable: stop, run
-  step 7, and report both files. Nothing else has changed.
+- The board at `T` MUST have at least one milestone, and the two board files MUST have the same SHA-256. If the board
+  is still empty, the marker was refused: stop and report `2-seed.json`. If the two files differ, something else is
+  writing to the board, or its answer at a fixed time is not stable: stop, run step 7, and report both files.
+  Nothing has changed since step 1.
 
 ## 3. Deploy the stand-in over `swimcoach-test`
 
@@ -244,13 +283,18 @@ $b = (Get-FileHash -Algorithm SHA256 (Join-Path $Rec '6-board.json')).Hash
 
 ## 7. Clean up
 
+Only if step 2 put the marker on the board:
+
 ```powershell
-& $Probe -Method POST -Path "$Api/stop" -BodyFile (Join-Path $Spike 'seed-stop.json') -Out (Join-Path $Rec '7-stop.json')
-& $Probe -Path "$Api/state" -Out (Join-Path $Rec '7-state.json')
-Select-String -SimpleMatch -Quiet 'SWAP PROOF 0119' (Join-Path $Rec '7-state.json')
+if ($Seeded) {
+  & $Probe -Method POST -Path "$Api/stop" -BodyFile (Join-Path $Spike 'seed-stop.json') -Out (Join-Path $Rec '7-stop.json')
+  & $Probe -Path "$Api/state" -Out (Join-Path $Rec '7-state.json')
+  Select-String -SimpleMatch -Quiet 'SWAP PROOF 0119' (Join-Path $Rec '7-state.json')
+}
 ```
 
-- Expected: the stop answers `2xx` and the last line prints `False`: the marker is gone, and 1.0 still writes.
+- Expected, when seeded: the stop answers `2xx` and the last line prints `False`: the marker is gone, and 1.0 still
+  writes.
 - The stand-in's own object stays in `swimcoach-test`'s namespace with its two keys. 1.0 never opens it, and nothing
   can remove it without code, so it is left.
 - Remove the clone with `Remove-Item -Recurse -Force $Clone` once the results are sent. Keep `$Rec` until the
@@ -261,10 +305,11 @@ Select-String -SimpleMatch -Quiet 'SWAP PROOF 0119' (Join-Path $Rec '7-state.jso
 Send the architect, as text:
 
 - The clone's commit, wrangler's version and the update mode flag used.
-- The old version from `1-old-status.txt`, `$Before`, and the stand-in's version ID from `3-status.txt`.
+- The path taken in 1.2 and the lines of `1-live-version.json` that decided it, `$Live`, `$Before`, and the
+  stand-in's version ID from `3-status.txt`.
 - **Every line `probe.ps1` printed**, in order, and the `Same:` line.
-- The whole of `1-upgrade.txt`, `3-dry-run.txt`, `3-deploy.txt`, `5-rollback.txt`, `4-swap-proof.json`, every
-  status file, and the `Milestones before` line of step 1.
+- The whole of `1-live-version.json`, `1-upgrade.txt` if there is one, `3-dry-run.txt`, `3-deploy.txt`, `5-rollback.txt`, `4-swap-proof.json`, every
+  status file, the `Milestones before` line of 1.3 if it ran, and the `Seeded` and `Milestones at T` lines.
 - Any step that did not do what this runbook expects, and what you did about it.
 
 None of these hold a secret. The state and board files hold the test board's milestones, which MAY be
@@ -274,7 +319,7 @@ sent if the architect asks.
 
 ### Before step 3
 
-Before step 1's deploy, nothing has changed. After it, `swimcoach-test` runs current 1.0, and nothing else has
+Before 1.3's deploy, nothing has changed. After it, `swimcoach-test` runs current 1.0. Either way, nothing else has
 changed but perhaps the marker milestone: run step 7 to remove it, then report.
 
 ### A. The deploy in step 3 fails
@@ -291,9 +336,10 @@ new version after 3. Then run step 6 and step 7.
 1. Run the same `rollback` command once more.
 2. Deploy the version directly:
    `& $Wr versions deploy "$Before@100" --name swimcoach-test --message 'swap proof 0119: back to 1.0' --yes`
-3. If Cloudflare refuses both, deploy 1.0 again from the same checkout as step 1. It is the same code as
-   `$Before`, with the same `Board` export, so it is 1.0 back, as a new version. It MUST be reported, because then
-   the rollback itself failed: `Set-Location $Repo1; & $Wr deploy --env test @DoMode`. `--env test` MUST be there.
+3. If Cloudflare refuses both, deploy current 1.0 from 1.0's checkout:
+   `Set-Location $Repo1; & $Wr deploy --env test @DoMode`. `--env test` MUST be there. On the upgrade path this is
+   the same code as `$Before`, as a new version. On the as-is path it is the upgrade of 1.3, done now because the
+   rollback failed, and it is one way. Either way it MUST be reported, because the rollback itself failed.
 4. If that fails too, stop. Change nothing more, and send the architect every output at once. Production is not
    involved, so `swimcoach-test` can wait for Terry.
 
