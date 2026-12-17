@@ -1336,6 +1336,10 @@ file another card touches, and a case nobody claims yet does not fail every pull
 - **Every key is required**, and an unknown key, a malformed id or an `api` id the suite does not hold fails the step.
   An id MAY be claimed by more than one part; it runs once.
 - **With no claims file, the step runs no suite and passes.** It is in CI from this card on, with none.
+- **The API suite is narrowed with its own `--cases` flag**, and the browser suite with its; nothing under
+  `acceptance/` changes for it.
+- **From turn 5 (localswim #0138) on, CI MUST run every suite whole, with no narrowing.** Claims are for turns 2 to 4,
+  while the parts are being built; the card that ends them takes the claims step out of CI.
 
 ## 5. Where 2.1's push would go
 
