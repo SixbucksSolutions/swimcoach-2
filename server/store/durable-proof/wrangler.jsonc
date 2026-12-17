@@ -1,0 +1,17 @@
+// A Worker made only for the store's own test, durable.test.ts. It is never deployed.
+//
+// It declares its Durable Object class Board as the repository's wrangler.jsonc does, and as the deployed 1.0 does:
+// through `exports`, with SQLite storage, and with no `migrations` array. So the test shows that the store works in
+// such an object and needs no migration.
+{
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  "name": "swimcoach-store-proof",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-16",
+  "durable_objects": {
+    "bindings": [{ "name": "BOARD", "class_name": "Board" }]
+  },
+  "exports": {
+    "Board": { "type": "durable-object", "storage": "sqlite" }
+  }
+}
