@@ -59,7 +59,7 @@ if [[ ! -s $work/actual/README.agents-section.md ]]; then
   exit 1
 fi
 
-files=$(find "$work/expected" -type f | wc -l)
+files=$(find "$work/expected" -type f ! -name README.agents-section.md | wc -l)
 echo "Copied files at the baseline: $files, plus README.md's section \"${readme_section#\#\# }\""
 echo
 echo "Every difference from 1.0 at the baseline (diff --brief):"
