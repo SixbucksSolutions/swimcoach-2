@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Lanes } from "../../shared/contract.ts";
 import { computeMetrics, THRESHOLDS } from "./api.ts";
-import { chanceOnTime, roundMinutesHalfEven } from "./math.ts";
+import { callOf, chanceOnTime, roundMinutesHalfEven, trendBin } from "./math.ts";
 import { REPLAY_START, replay } from "./replay.test-support.ts";
 
 function lanes(finished: number, open: number, needsTerry = 0): Lanes {
@@ -67,6 +67,7 @@ test("1.0: nothing to go at exactly the cap is a chance of 1", () => {
   close(metrics.clock, 1, "clock");
   assert.equal(metrics.trend?.minutes, 48);
   close(metrics.trend?.pace, 1.25, "pace");
+  assert.equal(metrics.trend?.proj, null);
   assert.equal(metrics.chance_on_time, 1);
   assert.equal(metrics.call, "on_time");
 });
@@ -144,4 +145,20 @@ test("trend.minutes rounds an exact half minute to the even minute", () => {
   assert.equal(roundMinutesHalfEven(61.5 * 60), 62);
   assert.equal(roundMinutesHalfEven(59 * 60 + 29), 59);
   assert.equal(roundMinutesHalfEven(59 * 60 + 31), 60);
+});
+
+test("the bins and the call include their edges (concept.md 4.2, 4.5)", () => {
+  assert.equal(trendBin(0.2), "sharp_up");
+  assert.equal(trendBin(0.19999999999999998), "up");
+  assert.equal(trendBin(0.05), "up");
+  assert.equal(trendBin(0.049999999999999996), "flat");
+  assert.equal(trendBin(0), "flat");
+  assert.equal(trendBin(-0.049999999999999996), "flat");
+  assert.equal(trendBin(-0.05), "down");
+  assert.equal(trendBin(-0.19999999999999998), "down");
+  assert.equal(trendBin(-0.2), "sharp_down");
+  assert.equal(callOf(0.7), "on_time");
+  assert.equal(callOf(0.6999999999999998), "toss_up");
+  assert.equal(callOf(0.30000000000000004), "toss_up");
+  assert.equal(callOf(0.3), "running_late");
 });

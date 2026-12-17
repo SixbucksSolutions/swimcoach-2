@@ -253,3 +253,9 @@ test("the body's keys come in the contract's order", () => {
     "completed",
   ]);
 });
+
+test("spark's RTR is rounded to 4 decimals", () => {
+  // 1 of 3 counted at 0.5h of a 1h cap: RTR 0.6666…, which spark gives as 0.6667.
+  const tracked = replay([{ at: REPLAY_START, active_hours: 0.5, cap_hours: 1, lanes: lanes(1, 2) }]);
+  assert.deepEqual(buildState([tracked], REPLAY_START).milestones[0]?.spark, [[REPLAY_START, 0.6667]]);
+});
