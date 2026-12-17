@@ -1,0 +1,347 @@
+/* The frame's look: the palette, the typeface, the document and the reveal, the Status line, the health box and its
+   breath, the warning line, the strip of displays and its dots, the desktop column and the iPad (docs/brand.md
+   sections 5, 6 and 8; contract/page-hooks.md). */
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/InterVariable-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  --lane-blue: #85b8ff;
+  --lane-amber: #e2a100;
+  --lane-green: #4bce97;
+  --board: #1d2125;
+  --bg: #0b0f14;
+  --panel: #131a22;
+  --panel2: var(--board);
+  --line: #243140;
+  --stack-1: #3b4550;
+  --stack-2: #5a6573;
+  --faint: #5f7082;
+  --dim: #93a3b3;
+  --text: #e8eef4;
+  --ok: var(--lane-green);
+  --ok-fill: #1b6445;
+  --risk: #facc15;
+  --bad: #f87171;
+  --bad-fill: #dc2626;
+  --me: var(--bad);
+  --done: var(--dim);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+body {
+  color: var(--text);
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.2s ease-in;
+}
+
+html.loading body {
+  opacity: 0;
+}
+
+/* The column that holds the whole page: the whole screen on a phone or an iPad. */
+#phone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* ---- The Status line ---- */
+
+#phone > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 10px 14px 8px;
+}
+
+header h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin: 0 auto 0 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1;
+}
+
+#brand {
+  display: block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 34px 34px;
+  cursor: pointer;
+}
+
+h1 .word {
+  color: var(--lane-blue);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 34px;
+  cursor: pointer;
+}
+
+.word span {
+  color: var(--lane-amber);
+}
+
+#health {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background-color: var(--panel2);
+  color: #fff;
+}
+
+#health.live {
+  background-color: var(--ok-fill);
+}
+
+#health.stale {
+  background-color: #9a3412;
+}
+
+#health.offline,
+#health.signin {
+  background-color: #991b1b;
+}
+
+#health i {
+  display: block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0.3;
+}
+
+#health b {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  line-height: 1;
+}
+
+#health span:empty {
+  display: none;
+}
+
+/* ---- The breath (UX-211, UX-233, UX-267) ---- */
+
+@keyframes dot-breath {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes card-breath {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+
+  50% {
+    filter: brightness(1.18);
+  }
+}
+
+#phone.live #health i {
+  opacity: 1;
+  animation: dot-breath 2000ms ease-in-out 40;
+}
+
+#phone.live .breath {
+  animation: card-breath 2000ms ease-in-out 40;
+}
+
+/* ---- The warning line ---- */
+
+#warn {
+  flex: none;
+  margin: 2px 14px 8px;
+  padding: 11px 14px;
+  border: 1px solid #fb923c;
+  border-radius: 12px;
+  background-color: #3b1408;
+  color: #fed7aa;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+#warn:empty {
+  display: none;
+}
+
+/* ---- The strip of displays ---- */
+
+#pages {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: none;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+#pages::-webkit-scrollbar {
+  display: none;
+}
+
+#pages.gray {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+#pages > section.page {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 13px 14px 14px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+section.page.departed > :not(.gone-note) {
+  opacity: 0.4;
+  filter: grayscale(1);
+  transition: opacity 0.3s ease-out, filter 0.3s ease-out;
+}
+
+/* ---- The dots ---- */
+
+#dots {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  padding: 0 14px max(14px, calc(env(safe-area-inset-bottom) + 8px));
+}
+
+#dots button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 18px;
+  margin: 0;
+  padding: 10px 0 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+#dots button i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--line);
+}
+
+#dots button.all i {
+  border-radius: 2px;
+}
+
+#dots button.on i {
+  background-color: var(--text);
+}
+
+#dots button.gone i {
+  opacity: 0.4;
+}
+
+/* ---- The clock hand, drawn by page/kit/hand.tsx ---- */
+
+svg.hand {
+  display: block;
+  width: 24px;
+  height: 24px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- The desktop column (UX-153) ---- */
+
+@media (min-width: 760px) {
+  html:not(.tablet),
+  html:not(.tablet) body {
+    overflow: auto;
+  }
+
+  html:not(.tablet) #phone {
+    width: 402px;
+    height: 874px;
+    margin: 28px auto 0;
+  }
+}
+
+/* ---- Reduced motion (UX-075, UX-108) ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    transition-duration: 0s;
+  }
+
+  #phone.live #health i,
+  #phone.live .breath {
+    animation: none;
+  }
+
+  section.page.departed > :not(.gone-note) {
+    transition-duration: 0s;
+  }
+}
