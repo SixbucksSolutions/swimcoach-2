@@ -6,10 +6,13 @@ import type { Lanes, Report } from "../../shared/contract.ts";
 import type { TrackedMilestone } from "../records.ts";
 import type { Sql, SqlValue } from "./api.ts";
 import { BoardStore } from "./api.ts";
-import { DUPLICATE_SECONDS, RETENTION_SECONDS } from "./board-store.ts";
 import { durableBytes, nodeSql } from "./sql-node.test-support.ts";
 
 const T0 = 1_794_573_043.25;
+
+/** api.md 4.4 step 5's 60 seconds and api.md 10's 14 days, written here as literals so the tests pin the store's. */
+const DUPLICATE_SECONDS = 60;
+const RETENTION_SECONDS = 14 * 86_400;
 
 const LANES: Lanes = { ready_for_work: 3, in_progress: 1, needs_terry: 0, ready_for_review: 1, completed: 2 };
 
@@ -368,6 +371,39 @@ describe("api.md 4.4: what a report does", () => {
     const outcome = store.report(report(), T0 + DUPLICATE_SECONDS);
     assert.ok(outcome.kind === "stored" && outcome.sample === "stored");
     assert.equal(only(store).samples.length, 2);
+  });
+
+  test("Step 5: a duplicate is compared with the newest sample, not an older one", () => {
+    const { store } = fresh();
+    store.report(report({ active_hours: 1 }), T0);
+    store.report(report({ active_hours: 2 }), T0 + 100);
+    const outcome = store.report(report({ active_hours: 2 }), T0 + 110);
+    assert.ok(outcome.kind === "stored" && outcome.sample === "duplicate");
+  });
+
+  test("Step 5: a duplicate is compared with this milestone's newest sample, not another's", () => {
+    const { store } = fresh();
+    store.report(report({ milestone: "M12", active_hours: 2 }), T0);
+    store.report(report({ milestone: "M13", active_hours: 3 }), T0 + 1);
+    const outcome = store.report(report({ milestone: "M12", active_hours: 2 }), T0 + 2);
+    assert.ok(outcome.kind === "stored" && outcome.sample === "duplicate");
+  });
+
+  test("Step 5: hours that go down in this very report put the newest sample out of the trend's reach", () => {
+    const { store } = fresh();
+    store.report(report({ active_hours: 2 }), T0);
+    const waiting = store.report(
+      report({
+        active_hours: 3,
+        lanes: { ready_for_work: 0, in_progress: 0, needs_terry: 7, ready_for_review: 0, completed: 0 },
+      }),
+      T0 + 10,
+    );
+    assert.ok(waiting.kind === "stored" && waiting.sample === "none");
+    assert.equal(only(store).record.trend_from, T0);
+    const outcome = store.report(report({ active_hours: 2 }), T0 + 20);
+    assert.ok(outcome.kind === "stored" && outcome.sample === "stored");
+    assert.equal(only(store).record.trend_from, T0 + 20);
   });
 
   test("Step 5: any difference in hours, finished, total or needs_terry is not a duplicate", () => {
