@@ -1,0 +1,47 @@
+// The stand-in Worker's settings (docs/design.md, section 2.8). Only the local service's own tests start it.
+//
+// RFC 2119 keywords; the capitals are load-bearing.
+//
+// Its shape MUST follow the repository's wrangler.jsonc wherever the local service could treat the two differently:
+// static assets bound as ASSETS with run_worker_first, a Durable Object declared through `exports` with SQLite storage
+// and no `migrations`, the two Access settings in `vars`, and an `env.test` that turns the test clock on. The values
+// are made up: the tests show that the local service replaces the Access settings and never uses `env.test`.
+{
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  "name": "swimcoach-local-stand-in",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-16",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "assets",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "COUNTER", "class_name": "Counter" }]
+  },
+  "exports": {
+    "Counter": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "production-team.cloudflareaccess.com",
+    "ACCESS_AUD": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "env": {
+    "test": {
+      "name": "swimcoach-local-stand-in-test",
+      "durable_objects": {
+        "bindings": [{ "name": "COUNTER", "class_name": "Counter" }]
+      },
+      "exports": {
+        "Counter": { "type": "durable-object", "storage": "sqlite" }
+      },
+      "vars": {
+        "ACCESS_TEAM_DOMAIN": "test-team.cloudflareaccess.com",
+        "ACCESS_AUD": "1111111111111111111111111111111111111111111111111111111111111111",
+        "SWIMCOACH_TEST_CLOCK": "on"
+      }
+    }
+  }
+}
