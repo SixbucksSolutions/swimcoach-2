@@ -21,7 +21,9 @@ jobs:
         with:
           node-version: 26
           cache: npm
-          cache-dependency-path: acceptance/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            acceptance/package-lock.json
       - name: The suites' own selftest
         run: |
           npm ci --prefix acceptance
@@ -30,3 +32,13 @@ jobs:
         run: ci/check-baseline.sh
       - name: The browser slot lock's own test
         run: dev/webkit-slot.test.sh
+      - name: The repository's own packages
+        run: npm ci
+      - name: The type check of every project
+        run: npx tsc -b
+      - name: The unit tests
+        run: node --test "shared/**/*.test.ts" "server/**/*.test.ts" "command/**/*.test.ts" "page/**/*.test.ts" "tools/**/*.test.ts" "ci/**/*.test.ts"
+      - name: The design's map of the contract and the UX ledger
+        run: node tools/design-map/check.ts
+      - name: The suites' claimed cases
+        run: node ci/run-claims.ts
