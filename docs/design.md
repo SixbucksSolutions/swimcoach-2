@@ -29,9 +29,9 @@ names of `docs/concept.md` section 2.
 
 Every block of TypeScript in section 2 is frozen. Its first line names its file and says which of two kinds it is.
 
-- **A shared file** (`shared/contract.ts`, `server/records.ts`, `page/frame/api.ts`) is the whole file. It MUST be
-  copied byte for byte by whichever card first needs it, and nothing is added to it. Two cards that add the same file
-  with the same bytes merge without a conflict, so turn 2's cards need not wait for one another.
+- **A shared file** (`shared/contract.ts`, `shared/config.ts`, `server/records.ts`, `page/frame/api.ts`) is the whole
+  file. It MUST be copied byte for byte by whichever card first needs it, and nothing is added to it. Two cards that
+  add the same file with the same bytes merge without a conflict, so turn 2's cards need not wait for one another.
 - **A face** (every other block) is the only file of a part that another part MAY import. Its types, interfaces
   and constants MUST be copied as they are. Each `declare` line is a signature: the part MUST export that name from its
   face with exactly that type, and writes the body where it likes in its own folder. Only the part's own card writes
@@ -48,7 +48,7 @@ Every block of TypeScript in section 2 is frozen. Its first line names its file 
 
 | Part | Folder | Built by | In one line |
 | --- | --- | --- | --- |
-| `rules` | `shared/` | T02-S04 | The wire format's types, and the report's and the stop's validation, which the command and the server share |
+| `rules` | `shared/` | T02-S04 | The wire format's types, the report's and the stop's validation, and the config file's reading, which the command, the carry-over and the server share |
 | `metrics` | `server/metrics/` | T02-S01 | The math and the verdicts: stored records and a time in, the state body out. No storage, no network |
 | `access` | `server/access/` | T02-S02 | The Worker's own check of Access's signed assertion |
 | `store` | `server/store/`, `server/records.ts` | T02-S03 | What a report and a stop do to the stored milestones and samples, and the 14-day clean-up |
@@ -67,9 +67,9 @@ Every block of TypeScript in section 2 is frozen. Its first line names its file 
 
 <!-- design-map:parts:end -->
 
-- **`rules` is T02-S04's,** which writes `shared/report-rules.ts`. `shared/contract.ts` is a shared file, whole in
-  this document, so any turn 2 card MAY add it first. So is `server/records.ts`, the stored records that `store`
-  writes and `metrics` reads.
+- **`rules` is T02-S04's,** which writes `shared/report-rules.ts`. `shared/contract.ts` and `shared/config.ts` are
+  shared files, whole in this document, so any turn 2 card MAY add them first. So is `server/records.ts`, the stored
+  records that `store` writes and `metrics` reads.
 - **The page's later parts start as stubs.** T02-S06 adds a stub of every page part at its frozen path, with the
   frozen signature and the least body that type-checks, so that `page/main.tsx` imports each part once and never
   changes when a part is built. Each later card replaces its own stub folder and touches no other.
@@ -80,18 +80,23 @@ Every block of TypeScript in section 2 is frozen. Its first line names its file 
 
 **Knows:** the shapes of `contract/schemas/`, the name rules of `api.md` 4.1 (the two code point lists), the lane keys,
 the ranges, unknown fields, `needs_me` that is empty or `null`, a JSON array, and ASCII case folding (`api.md` 4.3).
-The API's date and its three paths.
+The API's date and its three paths. The server's `needs_me` sentence (`api.md` 6.4), the test clock switch's one value
+(`api.md` 9), and what makes a config file usable (`cli.md` 5).
 
 **MUST NOT know:** HTTP, storage, the command's flags or its words, the page. It MUST NOT use a regex `\s` or `\S`
 class (`api.md` 4.1). It MUST NOT load a JSON Schema validator at run time: the Worker cannot compile one, and the
 rules are few. Its own tests hold it to `report.schema.json` with Ajv, as a development dependency (section 4.4).
 
 ```ts
-// shared/contract.ts — shared file. The wire format of contract/schemas/ as types, and the milestone's key.
+// shared/contract.ts — shared file. The wire format of contract/schemas/ as types, and the rules on it that several
+// parts apply: the milestone's key, the server's needs_me sentence and the test clock switch's value.
 export const API_DATE = "2026-12-15";
 export const REPORT_PATH = "/api/2026-12-15/report";
 export const STOP_PATH = "/api/2026-12-15/stop";
 export const STATE_PATH = "/api/2026-12-15/state";
+
+/** The one value of the Worker's SWIMCOACH_TEST_CLOCK that turns the test clock on, compared exactly (api.md 9). */
+export const TEST_CLOCK_ON = "on";
 
 export type Agent = "codex" | "claude";
 export const LANE_KEYS = ["ready_for_work", "in_progress", "needs_terry", "ready_for_review", "completed"] as const;
@@ -245,9 +250,19 @@ export function asciiLower(text: string): string {
   return text.replace(/[A-Z]/gu, (letter) => String.fromCharCode(letter.charCodeAt(0) + 32));
 }
 
-/** The key of a (project, milestone): both ASCII-lowered, joined by U+0000, which no name may hold (api.md 4.1, 4.3). */
+/**
+ * The key of a (project, milestone): both ASCII-lowered, joined by U+0000, which no name may hold (api.md 4.1, 4.3).
+ */
 export function milestoneKey(project: string, milestone: string): string {
-  return `${asciiLower(project)}\u0000${asciiLower(milestone)}`;
+  return asciiLower(project) + String.fromCharCode(0) + asciiLower(milestone);
+}
+
+/** The server's needs_me for a milestone whose newest report sent none: null unless needs_terry > 0 (api.md 6.4). */
+export function needsMeSentence(needsTerry: number): string | null {
+  if (needsTerry <= 0) {
+    return null;
+  }
+  return needsTerry === 1 ? "1 ticket in Needs Terry" : `${String(needsTerry)} tickets in Needs Terry`;
 }
 ```
 
@@ -255,7 +270,9 @@ export function milestoneKey(project: string, milestone: string): string {
 // shared/report-rules.ts — face. The report's and the stop's rules (api.md 4.1, 5).
 import type { Problem, Report, StopRequest } from "./contract.ts";
 
-export type Checked<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problems: readonly Problem[] };
+export type Checked<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly problems: readonly Problem[] };
 
 /** Every rule of api.md 4.1 and report.schema.json, over a parsed JSON value. One Problem per violation found. */
 export declare function checkReport(body: unknown): Checked<Report>;
@@ -264,12 +281,102 @@ export declare function checkReport(body: unknown): Checked<Report>;
 export declare function checkStop(body: unknown): Checked<StopRequest>;
 ```
 
+```ts
+// shared/config.ts — shared file. Reading the config file of cli.md 5, for the command and the carry-over.
+
+/** The config file's three keys, the url's slashes at its end dropped. Unknown keys are ignored. */
+export interface CliConfig {
+  readonly url: string;
+  readonly access_client_id: string;
+  readonly access_client_secret: string;
+}
+
+/** Why a config file cannot be used (cli.md 5). Each caller puts it in its own words; the command exits 6 on any. */
+export type ConfigProblem =
+  | { readonly kind: "unreadable" | "not_utf8" | "not_json" | "not_object" | "bad_url" }
+  | { readonly kind: "missing_key"; readonly key: keyof CliConfig };
+
+export type ConfigRead =
+  | { readonly ok: true; readonly config: CliConfig }
+  | { readonly ok: false; readonly problem: ConfigProblem };
+
+const KEYS = ["url", "access_client_id", "access_client_secret"] as const;
+
+/** TextDecoder and URL are globals of Node, the Workers runtime and the browser, but not of the language. */
+const web = globalThis as unknown as {
+  readonly TextDecoder: new (
+    label: "utf-8",
+    options: { readonly fatal: true },
+  ) => { decode(bytes: Uint8Array): string };
+  readonly URL: new (url: string) => { readonly protocol: string };
+};
+
+function problem(found: ConfigProblem): ConfigRead {
+  return { ok: false, problem: found };
+}
+
+/**
+ * `bytes` is the file's content, or null when it is missing or cannot be read. A leading byte order mark is accepted.
+ * A key is missing when it is absent or not a string. The url MUST parse, and be http: or https:.
+ */
+export function readConfig(bytes: Uint8Array | null): ConfigRead {
+  if (bytes === null) {
+    return problem({ kind: "unreadable" });
+  }
+  let text: string;
+  try {
+    text = new web.TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return problem({ kind: "not_utf8" });
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return problem({ kind: "not_json" });
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return problem({ kind: "not_object" });
+  }
+  const found: Record<string, string> = {};
+  for (const key of KEYS) {
+    const entry: unknown = (value as Record<string, unknown>)[key];
+    if (typeof entry !== "string") {
+      return problem({ kind: "missing_key", key });
+    }
+    found[key] = entry;
+  }
+  const url = (found.url ?? "").replace(/\/+$/u, "");
+  let protocol: string;
+  try {
+    protocol = new web.URL(url).protocol;
+  } catch {
+    return problem({ kind: "bad_url" });
+  }
+  if (protocol !== "http:" && protocol !== "https:") {
+    return problem({ kind: "bad_url" });
+  }
+  return {
+    ok: true,
+    config: {
+      url,
+      access_client_id: found.access_client_id ?? "",
+      access_client_secret: found.access_client_secret ?? "",
+    },
+  };
+}
+```
+
+- **`readConfig` is the one reading of the config file.** The command reads the file's bytes through `CommandIo`,
+  gives `null` when it cannot, and words each problem as 1.0 does (exit 6); the carry-over reads its two files the same
+  way. Neither checks the file by any other rule.
+
 ### 2.3 `metrics`: the math and the verdicts
 
-**Knows:** `api.md` 6 entire, and with it `concept.md` section 4: the counted cards, active time in whole seconds,
-the clock against the cap now in force, the comparison sample, the trend's and the chance's formulas, the bins, the
-call, the too-early gates, `mode`, `color` and `reason` with their order, `stale`, `stalled`,
-`active_minutes_since_move`, `needs_me` with the server's sentence, `feed`, the thresholds, `spark` and the order of
+**Knows:** `api.md` 6 entire, and with it `concept.md` section 4: the counted cards, active time in whole seconds, the
+clock against the cap now in force, the comparison sample, the trend's and the chance's formulas, the bins, the call,
+the too-early gates, `mode`, `color` and `reason` with their order, `stale`, `stalled`, `active_minutes_since_move`,
+`needs_me` with the server's sentence from `needsMeSentence`, `feed`, the thresholds, `spark` and the order of
 milestones. The golden fixtures are its tests.
 
 **MUST NOT know:** storage, SQL, HTTP, the real clock (every time is an argument), the page, how a sample came to be
@@ -305,9 +412,15 @@ export interface MilestoneRecord {
   readonly first_report_at: number;
   readonly updated_at: number;
   readonly last_move_at: number;
-  /** The active_hours of the report that last changed a lane count, or whose hours last went down (api.md 4.4 steps 3, 4). */
+  /**
+   * The active_hours of the report that last changed a lane count, or whose hours last went down (api.md 4.4 steps 3,
+   * 4).
+   */
   readonly move_hours: number;
-  /** The trend reads only samples received at or after this time: first_report_at, or the last report whose hours went down. */
+  /**
+   * The trend reads only samples received at or after this time: first_report_at, or the last report whose hours went
+   * down.
+   */
   readonly trend_from: number;
 }
 
@@ -373,7 +486,9 @@ export type AccessResult =
   | { readonly ok: false; readonly why: string };
 
 export interface AccessCheck {
-  /** Checks the request's Cf-Access-Jwt-Assertion at `nowSeconds`, which is always the real clock, never the test clock. */
+  /**
+   * Checks the request's Cf-Access-Jwt-Assertion at `nowSeconds`, which is always the real clock, never the test clock.
+   */
   check(headers: Headers, nowSeconds: number): Promise<AccessResult>;
 }
 
@@ -463,10 +578,10 @@ export interface Env {
   readonly SWIMCOACH_TEST_CLOCK?: string;
 }
 
-/** The one value of SWIMCOACH_TEST_CLOCK that turns the test clock on, compared exactly (api.md 9). */
-export const TEST_CLOCK_ON = "on-for-tests-only";
-
-/** The one object of the Board class that 2.0 uses: a name of 2.0's own, so it starts empty and 1.0's stays as it was (plan section 4). */
+/**
+ * The one object of the Board class that 2.0 uses: a name of 2.0's own, so it starts empty and 1.0's stays as it was
+ * (plan section 4).
+ */
 export const BOARD_OBJECT = "swimcoach-2.0-board";
 
 /** What the request pipeline asks of the board. The Durable Object's methods, and a fake in tests. */
@@ -481,13 +596,15 @@ export interface Deps {
   readonly board: BoardPort;
   /** Answers a GET of a page file from the built page. */
   readonly assets: (request: Request) => Promise<Response>;
-  /** True only when SWIMCOACH_TEST_CLOCK is exactly TEST_CLOCK_ON. */
+  /** True only when SWIMCOACH_TEST_CLOCK is exactly TEST_CLOCK_ON of shared/contract.ts. */
   readonly testClock: boolean;
   /** The real clock, in epoch seconds. */
   readonly now: () => number;
 }
 
-/** Every request, in the order of api.md 4.2. Never throws: anything unexpected is 500 internal, with nothing changed. */
+/**
+ * Every request, in the order of api.md 4.2. Never throws: anything unexpected is 500 internal, with nothing changed.
+ */
 export declare function handle(request: Request, deps: Deps): Promise<Response>;
 ```
 
@@ -546,33 +663,64 @@ export declare function runCommand(io: CommandIo): Promise<number>;
 
 ### 2.8 `local`: the local service
 
-**Knows:** how to start this checkout's Worker on this machine with Wrangler's local runtime, the stand-in for
-Access, the stand-in team's keys, and the config file in `cli.md` 5's shape.
+**Knows:** how to start a Worker from a Wrangler config on this machine with Wrangler's local runtime, the stand-in
+for Access, the stand-in team's keys, and the config file in `cli.md` 5's shape.
 
-**MUST NOT know:** anything the suites do. The suites MUST NOT import it (1.0's `tools/local-service/README.md`, "For
-V2"). It MUST NOT give the Worker a setting production lacks, but `SWIMCOACH_TEST_CLOCK` when asked, and the
-stand-in team's domain and AUD tag.
+**MUST NOT know:** anything the suites do, or anything of 2.0's Worker but its Wrangler config's path. The suites MUST
+NOT import it (1.0's `tools/local-service/README.md`, "For V2"). It MUST NOT give the Worker a setting production
+lacks, but `SWIMCOACH_TEST_CLOCK` set to `TEST_CLOCK_ON` when asked, and the stand-in team's domain and AUD tag in place
+of the real ones.
 
-Its interface is a command line, kept as 1.0's README gives it, so that the npm scripts read the same:
+Its command line is kept as 1.0's README gives it, so that the npm scripts read the same, and it starts the
+repository's `wrangler.jsonc` at its top level:
 
 ```text
 node tools/local-service/run.ts [--test-clock] [-- <command> [arguments]]
 ```
 
-- **With a command,** it adds `--config <file>` at the command's end, runs it, stops the service and exits with the
-  command's status. **Without one,** it prints `Ready. Config file: <path>` once the service answers, and runs until
-  SIGINT or SIGTERM.
+```ts
+// tools/local-service/api.ts — face. What run.ts is made of, so that tests start a Worker of their own.
+
+export interface LocalOptions {
+  /** The Wrangler config of the Worker to start, at its top level. run.ts gives the repository's wrangler.jsonc. */
+  readonly wranglerConfig: string;
+  /** Sets SWIMCOACH_TEST_CLOCK to TEST_CLOCK_ON of shared/contract.ts. Without it the Worker has no such setting. */
+  readonly testClock: boolean;
+}
+
+export interface LocalService {
+  /** The address the clients use: the stand-in for Access, on 127.0.0.1. */
+  readonly url: string;
+  /** A config file in cli.md 5's shape, with url and the stand-in's service token. */
+  readonly config: string;
+  /** Stops the Worker and the stand-in, and removes the config file. */
+  close(): Promise<void>;
+}
+
+/** Resolves once the service answers. Creates the config's assets folder, empty, when it is absent. */
+export declare function startLocalService(options: LocalOptions): Promise<LocalService>;
+```
+
+- **With a command,** `run.ts` adds `--config <file>` at the command's end, runs it, stops the service and exits with
+  the command's status. **Without one,** it prints `Ready. Config file: <path>` once the service answers, and runs
+  until SIGINT or SIGTERM.
 - **The stand-in for Access** is a proxy on 127.0.0.1: no token is redirected to a login page, a wrong one gets
   `403`, and the right one gets a signed assertion in `Cf-Access-Jwt-Assertion`, which replaces any the client sent.
 - **The keys are answered inside the process**, through the runtime's outbound hook: the Worker's ordinary
   `fetch` of `https://<team domain>/cdn-cgi/access/certs` reaches the stand-in, and every other outbound request
   fails. The Worker's code has no local path.
-- **The test clock is off unless `--test-clock` is given**, whatever the shell or a `.dev.vars` file says. Each
-  start is a new, empty board, and every listener is on 127.0.0.1.
+- **The test clock is off unless asked for**, whatever the shell or a `.dev.vars` file says. Each start is a new,
+  empty board, and every listener is on 127.0.0.1.
+- **The assets folder is made, empty, when it is absent**, so that the service starts before the page is built. The
+  suites that read the page build it first (section 4.2).
+- **T02-S05 proves it with a stand-in Worker of its own**, in `tools/local-service/stand-in/`: a `wrangler.jsonc` and
+  a Worker that answers with what reached it (the assertion, the settings, the keys it fetched). 2.0's Worker is
+  written in turn 3, and T03-S01 proves it through this service.
 
 ### 2.9 `carry`: the swap's carry-over
 
-**Knows:** `GET` state and `POST` report, as a client of `api.md`, through two config files in `cli.md` 5's shape.
+**Knows:** `GET` state and `POST` report, as a client of `api.md`, through two config files read by `readConfig`
+(`shared/config.ts`).
 
 **MUST NOT know:** either service's storage. It MUST NOT send what a report cannot carry.
 
@@ -581,9 +729,9 @@ node tools/carry-over/run.ts --from <config> --to <config> [--dry-run]
 ```
 
 - **For each milestone of the source's state** it sends one report to the target: `agent`, `project`, `milestone`,
-  `active_hours`, `cap_hours` and `lanes` as they are, and `needs_me` unless it is the server's own sentence for that
-  milestone's `lanes.needs_terry` (`api.md` 6.4), which the target makes again by itself. So every card, ask and
-  finished milestone arrives, and no trend does (plan section 4, item 3).
+  `active_hours`, `cap_hours` and `lanes` as they are, and `needs_me` unless it equals
+  `needsMeSentence(lanes.needs_terry)` of `shared/contract.ts` (`api.md` 6.4), which the target makes again by
+  itself. So every card, ask and finished milestone arrives, and no trend does (plan section 4, item 3).
 
 ### 2.10 The page: `frame`
 
@@ -598,9 +746,10 @@ icon as a data URI, the typeface's one `@font-face`, the reveal (DOM, first poll
 `body`), the poll (every 5 s, one at a time, 8 s at most, at once on a return to view, `Response.json` in the same
 task), reading an answer (UX-244), the sign-in reload and the retired-date reload with their records in session
 storage, the health box and its states, its fades and the displays' gray, the warning line's words and its tick, the
-mark and wordmark and their tap, the strip of displays (scrolling, swipes, arrow keys, dots, glides and jumps), the
-desktop column, the iPad's mark and scale, the breath of `#health i` and of every `.breath`, the palette's tokens,
-and the shared words and clock hand of `page/kit/`.
+mark and wordmark and their tap, the strip of displays (scrolling, swipes, arrow keys, dots, glides and jumps), a
+departed display's class and its dot's class and label (section 2.16), drawing a poll with one synchronous `render()`
+and calling the draw and warn hooks around it, the desktop column, the iPad's mark and scale, the breath of
+`#health i` and of every `.breath`, the palette's tokens, and the shared words and clock hand of `page/kit/`.
 
 **MUST NOT know:** what is on a Card or a project display, what an ask is, the chime, the wake lock, how the
 overview's cards move, or how a departed display counts down. It reaches each of those only through the frozen
@@ -622,13 +771,24 @@ export const OVERVIEW: DisplayKey = "*all*";
 
 export type Unsubscribe = () => void;
 
+/** Called around each synchronous render() that draws the strip, in its task. */
+export interface DrawHooks {
+  /** Just before render(): the DOM still shows the last drawing. */
+  readonly before?: () => void;
+  /** Just after render(): the DOM shows the new one. */
+  readonly after?: () => void;
+}
+
 export interface PageApi {
   readonly device: Device;
   /** prefers-reduced-motion: reduce, read at the time of the call. */
   reducedMotion(): boolean;
   /** document.hidden, read at the time of the call. */
   hidden(): boolean;
-  /** The page's clock in epoch seconds: the last good body's now, aged by the time since it was read; Date before the first. */
+  /**
+   * The page's clock in epoch seconds: the last good body's now, aged by the time since it was read; Date before the
+   * first.
+   */
   now(): number;
   /** The last good body, or null before the first. */
   board(): StateBody | null;
@@ -646,6 +806,13 @@ export interface PageApi {
   onGesture(listener: (event: Event) => void): Unsubscribe;
   /** visibilitychange on document, with !document.hidden. */
   onVisible(listener: (visible: boolean) => void): Unsubscribe;
+  /**
+   * Around every render() of the strip, a poll's or redraw()'s. A part reads places here, never through component
+   * state, hooks or a layout effect (docs/proofs/preact.md, rule 4).
+   */
+  onDraw(hooks: DrawHooks): Unsubscribe;
+  /** In the task that changes #warn's text, once the text is in: the line's room was `before` px and is `after` px. */
+  onWarn(listener: (before: number, after: number) => void): Unsubscribe;
 }
 
 /** The class the frame breathes while the box says LIVE (UX-211, UX-233). The overview puts it on GO TO KEYBOARD. */
@@ -675,7 +842,10 @@ export declare function binWords(bin: TrendBin): string;
 import type { VNode } from "preact";
 import type { TrendBin } from "../../shared/contract.ts";
 
-/** svg.hand with its aria-label, drawn pointing at its hour (UX-057 to UX-062). Placing it by the last digit is the caller's. */
+/**
+ * svg.hand with its aria-label, drawn pointing at its hour (UX-057 to UX-062). Placing it by the last digit is the
+ * caller's.
+ */
 export declare function Hand(props: { readonly bin: TrendBin }): VNode;
 ```
 
@@ -690,6 +860,15 @@ tap on a Card, GO TO KEYBOARD or the line.
 **MUST NOT know:** how anything moves (it draws the overview at rest and asks `OverviewMotion` for the rest), the
 health box, the poll, sound.
 
+- **The overview joins the frame to the motion.** It registers one `PageApi.onDraw` and one `PageApi.onWarn`, and in
+  them calls `OverviewMotion.measure`, `play` and `warn` with its own `OverviewDom`. So the frame never knows an
+  element of the overview, the motion never knows the frame, and T02-S06, T03-S03 and T04-S01 edit none of one
+  another's files.
+- **Each ghost `leaving` returns is drawn in the same keyed array as the items, with its own key, at its old place**,
+  never in a second array and never moved to the end (`docs/proofs/preact.md`, rules 1 and 2).
+- **GO TO KEYBOARD is first in that array**, so that Preact never moves it, which would restart its breath in WebKit
+  (rule 2). The overview's own browser cases MUST keep checking that a reorder leaves it in place.
+
 ```ts
 // page/overview/api.ts — face. A stub by T02-S06; built by T03-S03.
 import type { ComponentType } from "preact";
@@ -698,7 +877,12 @@ import type { Device, DisplayKey, PageApi } from "../frame/api.ts";
 import type { OverviewMotion } from "../motion/api.ts";
 
 export type SlotItem =
-  | { readonly kind: "keyboard"; readonly key: "*keyboard*"; readonly names: readonly string[]; readonly first: DisplayKey }
+  | {
+      readonly kind: "keyboard";
+      readonly key: "*keyboard*";
+      readonly names: readonly string[];
+      readonly first: DisplayKey;
+    }
   | { readonly kind: "card"; readonly key: DisplayKey; readonly milestone: Milestone };
 
 export interface OverviewModel {
@@ -839,11 +1023,13 @@ export interface MotionGate {
 }
 
 export interface OverviewMotion {
-  /** As the overview draws `next`: the copies of what leaves, to draw beside it. */
+  /** As the overview draws `next`: the copies of what leaves, each drawn in the items' keyed array at its old place. */
   leaving(prev: OverviewFrame | null, next: OverviewFrame): readonly Ghost[];
-  /** In a layout effect, once the DOM holds `next` and its ghosts: starts every move with animate(), or none. */
+  /** In the overview's onDraw `before`: reads where everything is, before the render() that draws the next frame. */
+  measure(dom: OverviewDom): void;
+  /** In the overview's onDraw `after`, in the same task: starts every move from the places measured, or none. */
   play(prev: OverviewFrame | null, next: OverviewFrame, dom: OverviewDom, gate: MotionGate): void;
-  /** In the task that writes the warning line's text: its room was `before` px and is `after` px. */
+  /** In the overview's onWarn, in the task that wrote the warning line's text: starts the glide around it, or none. */
   warn(before: number, after: number, dom: OverviewDom, gate: MotionGate): void;
 }
 
@@ -851,13 +1037,23 @@ export interface OverviewMotion {
 export declare function createOverviewMotion(): OverviewMotion;
 ```
 
+- **A move is `element.animate()` from the old place to the new one**, started in the task of the `render()` that drew
+  the new place, as T01-S03 measured it. A ghost is taken out by drawing again without it, in its exit's `finish`.
+- **GO TO KEYBOARD drops in from above and leaves upward** (UX-179), never sideways like a Card; the Preact proof's
+  sideways move of it MUST NOT be copied.
+
 ### 2.16 The page: `departed`
 
 **Knows:** UX-187 to UX-189: a display whose milestone left while it was on screen stays, dimmed under a notice
 that counts down from 5; its dot stays, dimmed and labelled `Off the board`; a tap on the notice or the end of the
 countdown goes back; a viewer who moved away stays where they are; a milestone that comes back makes it live again.
 
-**MUST NOT know:** what the display showed, how the strip scrolls but by `page.go` and `page.redraw`.
+**MUST NOT know:** what the display showed, how the strip scrolls but by `page.go` and `page.redraw`, or how the
+strip and its dots are drawn.
+
+- **The frame draws a departed display's hooks** from `DisplayEntry.departed`: the class `departed` on its
+  `section.page`, and the class `gone` and the label `Off the board` on its dot. The frame tests them with a fake
+  `Departures`. `departed` draws only the `Notice`, and T04-S02 edits no file of the frame's.
 
 ```ts
 // page/departed/api.ts — face. A stub by T02-S06; built by T04-S02.
@@ -873,7 +1069,9 @@ export interface DisplayEntry {
 }
 
 export interface Departures {
-  /** The strip after a good poll or a redraw: the overview, the body's milestones, and each departed display still kept. */
+  /**
+   * The strip after a good poll or a redraw: the overview, the body's milestones, and each departed display still kept.
+   */
   next(prev: readonly DisplayEntry[], body: StateBody, viewing: DisplayKey): readonly DisplayEntry[];
   /** The .gone-note on a departed display, above its .back. */
   readonly Notice: ComponentType<{ readonly entry: DisplayEntry }>;
@@ -907,6 +1105,18 @@ body
 - **Every style sheet is loaded at start** by `index.html`, one per part (`page/<part>/<part>.css`), so that an open
   page never mixes the files of two releases (UX-268). T02-S06 makes each part's sheet, empty but for the frame's.
 
+**The Preact proof's rules bind every page part** (`docs/proofs/preact.md`, "What the page stories MUST know"):
+
+1. **A ghost MUST be in the same keyed array as the items it left, with its old key, at its old place.** In a second
+   array Preact makes a new element for it, and the exit plays on a copy that was never on screen.
+2. **A breathing element MUST NOT be the one Preact moves.** WebKit starts a CSS animation again when its element is
+   moved in the document. GO TO KEYBOARD stays first, and a ghost keeps its old place.
+3. **A breath is put on the dot's clock by setting its `startTime`, never its `currentTime`.** WebKit settles a
+   `currentTime` set on a pending animation a frame later, and the breath jumps.
+4. **The frame draws a poll with Preact's synchronous `render()`, from the poll's own code**, and every part reads
+   places around it in the same task, through `PageApi.onDraw` and `PageApi.onWarn`: never through component state,
+   hooks or a layout effect, which draw on Preact's own schedule.
+
 ## 3. One home for every rule
 
 ### 3.1 Rules more than one part touches
@@ -920,9 +1130,14 @@ body
 | Every metric and verdict, and `feed` | `metrics` | `api` returns them; the page draws them and MUST NOT recompute them |
 | The thresholds' values | `metrics`: `THRESHOLDS` | The page reads them from `thresholds` in the body (the too-early tile's words, UX-228) |
 | The order of checks and every status | `api` | `command` branches on `error` and status, never on `message` |
-| Which credential reaches which address | `command` (cli.md 5) | `local` and the suites make config files of the same shape |
-| The test clock's switch and its one value | `api`: `TEST_CLOCK_ON` | `local` sets it when asked |
-| The breath: its keyframes, timing, depth and resets | `frame` | `overview` puts `BREATH_CLASS` on GO TO KEYBOARD and nothing else |
+| Which credential reaches which address | `command` (cli.md 5) | `carry` sends each file's token only to its own url |
+| The test clock switch's one value | `rules`: `TEST_CLOCK_ON` of `shared/contract.ts` | `api` compares the switch to it exactly; `local` sets it when asked |
+| The server's `needs_me` sentence | `rules`: `needsMeSentence` | `metrics` gives it; `carry` leaves out a `needs_me` equal to it |
+| What makes a config file usable | `rules`: `readConfig` of `shared/config.ts` | `command` and `carry` read through it and word its problems; `local` and the suites write files of its shape |
+| The breath: its keyframes, timing, depth and resets, and its sync by `startTime`, never `currentTime` | `frame` | `overview` puts `BREATH_CLASS` on GO TO KEYBOARD, keeps it first, and does nothing else to it |
+| Drawing a poll: one synchronous `render()`, with places read around it in the same task | `frame`: `PageApi.onDraw`, `PageApi.onWarn` | `overview` registers the hooks; `motion` measures and plays in them |
+| A ghost: in the items' keyed array, at its old place | `motion`: `OverviewMotion.leaving` | `overview` draws each where the rule says |
+| A departed display's class and its dot's class and label | `frame`, from `DisplayEntry.departed` | `departed` decides which displays are departed |
 | The page's clock and every timer | `frame`: `PageApi.now()` | Every part ages a time by it, never by a clock of its own |
 | Durations, times, hours, caps, bins in words; the clock hand | `frame`: `page/kit/` | `overview`, `project`, `departed` |
 | What a new ask is, and what asks now | `alerts` | The title count and the chime; the overview's GO TO KEYBOARD reads `color` alone |
@@ -963,12 +1178,15 @@ the gray and yellow Cards by `overview`.
 
 ### 4.1 The layout
 
-None of 1.0's folder names is used for 2.0's code, so that a search for one never finds 2.0's.
+2.0's code uses none of the names of 1.0's code folders `src/`, `public/`, `cli/` and `test/`, so that a search for
+one never finds 2.0's. Two paths are 1.0's on purpose, because something outside the code names them: `bin/swimcoach`
+and `bin/swimcoach.cmd`, which agents run by path (1.0's `README.md`), and `tools/local-service/`, where 1.0's suite
+README sends a reader for the local service.
 
 ```text
 bin/                    swimcoach, swimcoach.cmd                                   command
 command/                runCommand, main.ts                                        command
-shared/                 contract.ts, report-rules.ts                               rules
+shared/                 contract.ts, config.ts, report-rules.ts                    rules
 server/records.ts       the stored records' types                                  store and metrics
 server/metrics/         the math and the verdicts                                  metrics
 server/access/          the sign-in check                                          access
@@ -988,6 +1206,8 @@ tools/local-service/    the local service                                       
 tools/carry-over/       the carry-over                                             carry
 tools/build-page.ts     the page's build                                           frame
 tools/design-map/       the check of section 6's map                               this card
+ci/run-claims.ts        runs the suites' claimed cases (section 4.5)               this card
+ci/claims/              one claims file per part                                   each part's card
 contract/ acceptance/ design/ docs/ third_party/ baseline/ ci/                     T01-S01, copied or its own
 package.json, package-lock.json, wrangler.jsonc                                    see 4.2
 tsconfig.json, tsconfig.base.json, <area>/tsconfig.json, <area>/tsconfig.test.json see 4.2
@@ -1012,33 +1232,42 @@ turn 2 edit them. A turn 2 card that needs another dependency or setting asks th
   `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions` and `rewriteRelativeImportExtensions`,
   set once in `tsconfig.base.json`: Node runs every `.ts` file as it is, and `tsc` writes `.js` imports where the page
   needs them. Each area has one project for its code, so the code has only the globals it may use: `shared/` none,
-  `server/` the Workers types, `command/` and `tools/` Node's, `page/` the DOM's with `jsx` `react-jsx` and
+  `server/` the Workers types, `command/` and `tools/` (with `ci/`) Node's, `page/` the DOM's with `jsx` `react-jsx` and
   `jsxImportSource` `preact`. `server/`, `page/` and `shared/` each have a second project, `tsconfig.test.json`, that
   adds Node's types for their tests; `command/` and `tools/` check their tests in their one project. A project that
   imports `shared/` includes it, so `shared/` is checked in each. The root `tsconfig.json` refers to all eight, and
   `tsc -b` checks them all; it writes nothing but its records in `dist/tsc/`. An area with no code yet passes.
-- **`wrangler.jsonc`**: one Worker named `swimcoach`, because the swap deploys 2.0 over 1.0 under its name, and an
-  environment `test` named `swimcoach-test`. `main` is `server/worker/index.ts`, the static assets are in `dist/page`
-  with `run_worker_first` on, and there is no `SWIMCOACH_TEST_CLOCK`. The Durable Object class `Board` is bound as
-  `BOARD` and MUST be declared the way the deployed 1.0 declares it, which the swap proof (T01-S04) found: through
-  `exports`, as `"Board": { "type": "durable-object", "storage": "sqlite" }`, at the top level and again in
+- **`wrangler.jsonc`** holds every setting of the deployed 1.0, as the keeper read them on 2026-12-17. One Worker
+  named `swimcoach`, because the swap deploys 2.0 over 1.0 under its name, and an environment `test` named
+  `swimcoach-test`. `main` is `server/worker/index.ts`, `workers_dev` is on, and `observability` is enabled. The
+  static assets are in `dist/page`, at the top level only, bound as `ASSETS`, with `run_worker_first` on, so that the
+  Worker, and its Access check, sees every request before any file is served. The Durable Object class `Board` is
+  bound as `BOARD` and MUST be declared the way the deployed 1.0 declares it, which the swap proof (T01-S04) found:
+  through `exports`, as `"Board": { "type": "durable-object", "storage": "sqlite" }`, at the top level and again in
   `env.test`, and with no `migrations` array. Cloudflare never lets a Worker deployed with `exports` go back to
   migrations, and reconciles a deploy without the entry against an empty config. `compatibility_date` follows 1.0's
   rule: the date of the `workerd` the pinned `wrangler` brings (`npx workerd --version`), 2026-12-16 today, and MUST
-  NOT be later.
+  NOT be later. There is no placement, limit, route or secret.
+- **The vars are the Access settings, which are not secret.** `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` are set at the
+  top level and again in `env.test`, which has its own AUD tag; `env.test` also sets `SWIMCOACH_TEST_CLOCK` to `on`,
+  which is `TEST_CLOCK_ON`. Vars are not inherited, and a deploy replaces them: **a deploy without the two Access
+  settings fails closed**, and every request gets `401` (`api.md` 2). The production configuration MUST NOT define
+  `SWIMCOACH_TEST_CLOCK` (`api.md` 9).
 - **Nothing deploys from this repository before the swap.** CI MUST NOT have a deploy job before turn 8: a deploy
-  from here would replace production. The Access settings, routes and any other settings the deployed Worker has that
-  this file does not name are the keeper's to read from the deployment before the swap.
+  from here would replace production. **Before turn 8 the keeper MUST compare the whole of `wrangler.jsonc` with
+  production's live version record**, and with `swimcoach-test`'s, and the architect corrects this file first if they
+  differ.
 - **Scripts**, with these names:
 
 | Script | Runs |
 | --- | --- |
-| `check` | `tsc -b`, every unit test (`node --test` over `**/*.test.ts` outside `acceptance/`), `node tools/design-map/check.ts`, and the suites' selftest |
+| `check` | `tsc -b`, every unit test (`node --test` over the `*.test.ts` of `shared/`, `server/`, `command/`, `page/`, `tools/` and `ci/`), `node tools/design-map/check.ts`, and the suites' selftest |
 | `build` | `node tools/build-page.ts` |
-| `acceptance:api` | `node tools/local-service/run.ts --test-clock -- node acceptance/api/run.ts --suite full`, then the same without the test clock and with `--suite clock-free` |
-| `acceptance:cli` | `node tools/local-service/run.ts -- node acceptance/cli/run.ts --command node --command command/main.ts` |
+| `acceptance:api` | `npm run build && node tools/local-service/run.ts --test-clock -- node acceptance/api/run.ts --suite full`, then the same without the test clock and with `--suite clock-free` |
+| `acceptance:cli` | `npm run build && node tools/local-service/run.ts -- node acceptance/cli/run.ts --command node --command command/main.ts` |
 | `acceptance:ui` | `npm run build && node acceptance/ui/run.ts --local dist/page` |
 | `acceptance:live` | `npm run build && node tools/local-service/run.ts -- node acceptance/live/run.ts --command node --command command/main.ts` |
+| `acceptance:claims` | `node ci/run-claims.ts`: the claimed cases of every suite (section 4.5) |
 
 Lint and format are the repository card's choice, and every part follows them.
 
@@ -1048,13 +1277,13 @@ Lint and format are the repository card's choice, and every part follows them.
 
 - **The command and the tools are not built.** Node 26 runs their TypeScript as it is, with Commander from
   `node_modules`.
-- **The page is not bundled.** `tools/build-page.ts` runs `tsc -p page --noEmit false --composite false
-  --declaration false --rootDir . --tsBuildInfoFile null --outDir dist/page/js` to write one `.js` module for each
-  source file into `dist/page/js/page/` and `dist/page/js/shared/`, copies `page/static/` and each part's style sheet
-  into `dist/page/`, the typeface from `third_party/inter/` to `dist/page/fonts/`, and Preact's own ES module files
-  to `dist/page/js/vendor/`. `index.html` holds an import map from `preact`, `preact/hooks` and `preact/jsx-runtime` to those files, and loads
-  `/js/page/main.js` as a module, which imports every other module at start (UX-268). Every path is on the page's own
-  origin (`page-hooks.md`, "Where it is").
+- **The page is not bundled.** `tools/build-page.ts` runs `tsc -p page --noEmit false --composite false --declaration
+  false --rootDir . --tsBuildInfoFile null --outDir dist/page/js` to write one `.js` module for each source file into
+  `dist/page/js/page/` and `dist/page/js/shared/`, copies `page/static/` and each part's style sheet into
+  `dist/page/`, the typeface from `third_party/inter/` to `dist/page/fonts/`, and Preact's own ES module files to
+  `dist/page/js/vendor/`. `index.html` holds an import map from `preact`, `preact/hooks` and `preact/jsx-runtime` to
+  those files, and loads `/js/page/main.js` as a module, which imports every other module at start (UX-268). Every
+  path is on the page's own origin (`page-hooks.md`, "Where it is").
 - **The Worker is bundled by Wrangler**, when it runs locally and when it deploys, as every Worker is. No other
   bundler is used.
 - **`dist/page` is what both the Worker and the browser suite serve.** The suite's `--local dist/page` reads the same
@@ -1064,13 +1293,13 @@ Lint and format are the repository card's choice, and every part follows them.
 
 | Part | Its own tests | The suite that proves it whole |
 | --- | --- | --- |
-| `rules` | `node:test`: each rule shown to refuse; every schema example and a generated set of good and bad bodies get the same verdict from `checkReport` and from Ajv over `report.schema.json` | API and command suites |
+| `rules` | `node:test`: each rule shown to refuse; `readConfig` given each problem and a good file; `needsMeSentence` at 0, 1 and more; every schema example and a generated set of good and bad bodies get the same verdict from `checkReport` and from Ajv over `report.schema.json` | API and command suites |
 | `metrics` | `node:test`: all 39 golden fixtures within `1e-9`, each state example's verdicts, the order, `spark`'s steps, `feed` | API suite's golden cases |
 | `access` | `node:test` with keys made by `jose`: each rule of `api.md` 2 shown to pass, and to fail when only that rule is broken | None can reach it (`api.md` 2) |
 | `store` | `node:test` over `node:sqlite` through `Sql`: every step of `api.md` 4.3, 4.4, 5 and 10, and the 409 | API suite |
 | `api` | `node:test` of `handle` with a fake `BoardPort`, `AccessCheck` and assets: the order of checks, every error, `Allow`, `Cache-Control`, the test clock's switch with every value `api.md` 9 lists | API suite, 105 and 41 |
 | `command` | `node:test` of `runCommand` with a fake `CommandIo` | Command suite, 56, against 1.0's service and then 2.0's |
-| `local` | `node:test` that starts it: no token, a wrong one, the right one, the switch off and on | Every suite runs through it |
+| `local` | `node:test` that starts the stand-in Worker of `tools/local-service/stand-in/` through it: no token, a wrong one, the right one, the switch off and on, the assets folder made | Every suite runs through it |
 | `carry` | `node:test` between two stand-in services | Two local 1.0 services (the plan's proof) |
 | `frame` | `node:test` of its pure modules: the health state, reading an answer, the reload records, `page/kit/`'s words | Its browser cases |
 | `overview` | `node:test` of `overviewModel` and `slotGeometry` | Its browser cases |
@@ -1084,6 +1313,29 @@ Lint and format are the repository card's choice, and every part follows them.
 - **A pure module of the page is `.ts`, not `.tsx`, and imports no DOM**, so Node tests it as it is.
 - **Each part's tests MUST NOT run another part's code**, but `shared/` and `page/kit/words.ts`. They MAY import
   another part's types.
+
+### 4.5 CI and the claimed cases
+
+**CI's one job, `check`, belongs to no card, so no card edits `.github/workflows/ci.yml`.** Beside T01-S01's steps it
+runs, in this order: a root `npm ci`, `npx tsc -b`, `node --test` over the unit tests, `node tools/design-map/check.ts`,
+and `node ci/run-claims.ts`.
+
+**A card says which suite cases its part makes pass in a claims file of its own**, `ci/claims/<part>.json`, and only
+that card writes it. The one step runs exactly the claimed cases, so a card adds its cases to CI without touching a
+file another card touches, and a case nobody claims yet does not fail every pull request.
+
+```json
+{ "api": ["API-010"], "ui": ["UX-058", "UX-059"], "cli": false, "live": false }
+```
+
+- **`api`** lists case ids of `acceptance/api/cases/`. They run in the `full` tier with the test clock, and those of
+  them that are clock-free run again in the `clock-free` tier without it, each through the local service.
+- **`ui`** lists ledger rows. A browser case runs when every row it proves is claimed, by any part, on the built page.
+- **`cli`** and **`live`** are `true` or `false`: those suites cannot run a part of themselves, so the card that makes
+  the last of their cases pass claims all of them.
+- **Every key is required**, and an unknown key, a malformed id or an `api` id the suite does not hold fails the step.
+  An id MAY be claimed by more than one part; it runs once.
+- **With no claims file, the step runs no suite and passes.** It is in CI from this card on, with none.
 
 ## 5. Where 2.1's push would go
 
@@ -1193,9 +1445,9 @@ of section 2.1.
 
 - **`api.md` section 9's `409 clock_went_backward`** is decided inside `store`'s atomic step, because only the store
   knows the milestone's `updated_at`; the rest of section 9 is `api`'s.
-- **`page-hooks.md` "The displays"** includes the departed display's hooks (`section.page.departed`, `.gone-note`,
-  `#dots button.gone`), which `departed` builds within the frame's strip. Section 3.2 gives the rows of "Events",
-  "Browser calls" and "Mechanisms" to their parts.
+- **`page-hooks.md` "The displays"** includes the departed display's hooks. The frame draws `section.page.departed`
+  and `#dots button.gone` from `DisplayEntry.departed`, and `departed` draws `.gone-note` (section 2.16). Section 3.2
+  gives the rows of "Events", "Browser calls" and "Mechanisms" to their parts.
 
 ### 6.2 The UX ledger's live rows
 

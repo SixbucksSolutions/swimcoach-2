@@ -5,6 +5,6 @@
     "types": ["node"]
   },
   "files": [],
-  "include": ["**/*.ts", "../shared/**/*.ts"],
+  "include": ["**/*.ts", "../ci/**/*.ts", "../shared/**/*.ts"],
   "exclude": ["../shared/**/*.test.ts"]
 }

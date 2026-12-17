@@ -10,12 +10,13 @@
     "swimcoach": "bin/swimcoach"
   },
   "scripts": {
-    "check": "tsc -b && node --test \"shared/**/*.test.ts\" \"server/**/*.test.ts\" \"command/**/*.test.ts\" \"page/**/*.test.ts\" \"tools/**/*.test.ts\" && node tools/design-map/check.ts && npm run selftest --prefix acceptance",
+    "check": "tsc -b && node --test \"shared/**/*.test.ts\" \"server/**/*.test.ts\" \"command/**/*.test.ts\" \"page/**/*.test.ts\" \"tools/**/*.test.ts\" \"ci/**/*.test.ts\" && node tools/design-map/check.ts && npm run selftest --prefix acceptance",
     "build": "node tools/build-page.ts",
-    "acceptance:api": "node tools/local-service/run.ts --test-clock -- node acceptance/api/run.ts --suite full && node tools/local-service/run.ts -- node acceptance/api/run.ts --suite clock-free",
-    "acceptance:cli": "node tools/local-service/run.ts -- node acceptance/cli/run.ts --command node --command command/main.ts",
+    "acceptance:api": "npm run build && node tools/local-service/run.ts --test-clock -- node acceptance/api/run.ts --suite full && node tools/local-service/run.ts -- node acceptance/api/run.ts --suite clock-free",
+    "acceptance:cli": "npm run build && node tools/local-service/run.ts -- node acceptance/cli/run.ts --command node --command command/main.ts",
     "acceptance:ui": "npm run build && node acceptance/ui/run.ts --local dist/page",
-    "acceptance:live": "npm run build && node tools/local-service/run.ts -- node acceptance/live/run.ts --command node --command command/main.ts"
+    "acceptance:live": "npm run build && node tools/local-service/run.ts -- node acceptance/live/run.ts --command node --command command/main.ts",
+    "acceptance:claims": "node ci/run-claims.ts"
   },
   "dependencies": {
     "commander": "15.1.0",

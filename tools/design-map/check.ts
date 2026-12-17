@@ -21,7 +21,9 @@ export interface MapResult {
 /** The headings that are sections: "## " and "### ", outside fenced code. */
 const HEADING = /^(#{2,3}) (.+)$/u;
 const FENCE = /^(```|~~~)/u;
-const LEDGER_ROW = /^\| (UX-\d{3}) \|/u;
+const UX_ID = /^UX-\d{3}$/u;
+/** The part that holds the copied contract. A ledger row is built by code, so it never belongs to it. */
+const COPY = "copy";
 const WHOLE_SCHEMA = "The whole schema";
 const LEDGER = "ux-ledger.md";
 /** Folders of the contract that hold no sections: 1.0's code, which 2.0 does not copy, and example bodies. */
@@ -98,13 +100,26 @@ export function contractSections(contractDir: string): string[] {
   return sections;
 }
 
-/** Every row of the ledger, with whether it is live: its last cell, V1, starts with "Yes". */
-export function ledgerRows(contractDir: string): Map<string, boolean> {
+/**
+ * Every row of the ledger, with whether it is live: its last cell, V1, starts with "Yes". A row is any table line whose
+ * first cell mentions UX-, however it is spaced; one whose first cell is not exactly an id is a problem, never skipped.
+ */
+export function ledgerRows(contractDir: string, problems: string[] = []): Map<string, boolean> {
   const rows = new Map<string, boolean>();
   for (const line of readFileSync(join(contractDir, LEDGER), "utf8").split("\n")) {
-    const id = LEDGER_ROW.exec(line)?.[1];
-    if (id !== undefined) {
-      const row = cells(line);
+    if (!line.trim().startsWith("|")) {
+      continue;
+    }
+    const row = cells(line);
+    const id = row[0] ?? "";
+    if (!/UX-/iu.test(id)) {
+      continue;
+    }
+    if (!UX_ID.test(id) || row.length < 2) {
+      problems.push(`The ledger has a row that cannot be read: ${line.trim()}`);
+    } else if (rows.has(id)) {
+      problems.push(`The ledger has the row ${id} twice.`);
+    } else {
       rows.set(id, (row.at(-1) ?? "").startsWith("Yes"));
     }
   }
@@ -159,11 +174,14 @@ export function checkMap(contractDir: string, design: string): MapResult {
     }
   }
 
-  const rows = ledgerRows(contractDir);
+  const rows = ledgerRows(contractDir, problems);
   const live = [...rows].filter(([, isLive]) => isLive).map(([id]) => id);
   const rowMap = table(design, "ledger", problems);
   for (const [id, part] of rowMap) {
     knownPart(part, `The row ${id}`);
+    if (part === COPY) {
+      problems.push(`The row ${id} is mapped to ${COPY}, which builds nothing: a ledger row belongs to a part of code.`);
+    }
   }
   const mappedRows = counts(rowMap.map(([id]) => id ?? ""));
   for (const id of live) {

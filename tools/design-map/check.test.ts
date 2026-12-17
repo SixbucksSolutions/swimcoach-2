@@ -10,7 +10,7 @@ const root = mkdtempSync(join(tmpdir(), "design-map-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 /** A small contract: two documents, a schema, a ledger with live, superseded and retired rows, and a tools folder. */
-function contract(): string {
+function contract(extraRows: readonly string[] = []): string {
   const dir = mkdtempSync(join(root, "contract-"));
   mkdirSync(join(dir, "schemas"));
   mkdirSync(join(dir, "tools"));
@@ -34,6 +34,7 @@ function contract(): string {
       "| UX-002 | New | c3 | - | manual | Yes |",
       "| UX-003 | Gone | c3 | - | manual | No: retired |",
       "| UX-004 | Kept | c3 | - | manual | Yes, Terry 2026-11-14 |",
+      ...extraRows,
       "",
     ].join("\n"),
   );
@@ -119,6 +120,22 @@ describe("The design map check", () => {
         "The map names UX-999, which is not a row of the ledger.",
       ],
     );
+  });
+
+  it("Fails a live row mapped to copy, which builds nothing", () => {
+    assert.deepEqual(problemsOf({ rows: [["UX-002", "`frame`"], ["UX-004", "`copy`"]] }), [
+      "The row UX-004 is mapped to copy, which builds nothing: a ledger row belongs to a part of code.",
+    ]);
+  });
+
+  it("Reads a ledger row however it is spaced, and fails one it cannot read", () => {
+    const loose = contract(["|UX-005 |Tight| c3 | - | manual |Yes|"]);
+    assert.deepEqual(checkMap(loose, design()).problems, ["The live row UX-005 is mapped 0 times, not once."]);
+    const broken = contract(["| UX-06 | Typo | c3 | - | manual | Yes |", "| UX-002 | Again | c3 | - | manual | Yes |"]);
+    assert.deepEqual(checkMap(broken, design()).problems, [
+      "The ledger has a row that cannot be read: | UX-06 | Typo | c3 | - | manual | Yes |",
+      "The ledger has the row UX-002 twice.",
+    ]);
   });
 
   it("Fails a section that is not mapped, and one mapped twice", () => {

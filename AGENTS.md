@@ -89,7 +89,11 @@ as `BASELINE.md` says.
 | The suites' own selftest, which needs no service | `npm ci --prefix acceptance && npm run selftest --prefix acceptance` |
 | The comparison with 1.0 at the baseline, and the clean room's check | `ci/check-baseline.sh` |
 | The browser slot lock's own test | `dev/webkit-slot.test.sh` |
+| The repository's own packages | `npm ci` |
+| The type check of every project | `npx tsc -b` |
+| The unit tests | `node --test "shared/**/*.test.ts" "server/**/*.test.ts" "command/**/*.test.ts" "page/**/*.test.ts" "tools/**/*.test.ts" "ci/**/*.test.ts"` |
 | The design's map of the contract and the UX ledger | `node tools/design-map/check.ts` |
+| The suites' claimed cases ([`docs/design.md`](docs/design.md) section 4.5) | `node ci/run-claims.ts` |
 
 A pull request whose `check` fails MUST NOT merge. A branch is deleted when its pull request merges.
 

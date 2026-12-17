@@ -2,10 +2,20 @@
 //
 // RFC 2119 keywords; the capitals are load-bearing.
 //
+// Every setting here MUST match the deployed 1.0's, as the keeper read them on 2026-12-17, and the keeper MUST compare
+// the whole file with production's live version record before the swap (turn 8).
+//
 // The Durable Object class Board MUST be declared through `exports`, with SQLite storage, and this file
 // MUST NOT hold a `migrations` array. That is how the deployed 1.0 declares it (the swap proof, localswim
 // #0119), and Cloudflare never lets a Worker deployed with `exports` go back to migrations. Every
 // environment MUST repeat the entry: a deploy without it is reconciled against an empty config.
+//
+// `vars`, `durable_objects` and `exports` are not inherited, so `env.test` restates each. A deploy without
+// ACCESS_TEAM_DOMAIN and ACCESS_AUD fails closed: every request gets 401 (contract/api.md section 2). Production MUST
+// NOT define SWIMCOACH_TEST_CLOCK (contract/api.md section 9).
+//
+// `assets` is top level only, with `run_worker_first`, so that the Worker, and its Access check, sees every request
+// before any file is served.
 //
 // `compatibility_date` MUST NOT be later than the date of the workerd the pinned wrangler brings
 // (`npx workerd --version`), and SHOULD be that date.
@@ -17,6 +27,8 @@
   "name": "swimcoach",
   "main": "server/worker/index.ts",
   "compatibility_date": "2026-12-16",
+  "workers_dev": true,
+  "observability": { "enabled": true },
   "assets": {
     "directory": "dist/page",
     "binding": "ASSETS",
@@ -28,6 +40,10 @@
   "exports": {
     "Board": { "type": "durable-object", "storage": "sqlite" }
   },
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "snowy-queen-54cf.cloudflareaccess.com",
+    "ACCESS_AUD": "8fd096b4746b0fe9fbadf29dd437d8d14b2a0d4b0ffa760be8afe5b8c44d3b9c"
+  },
   "env": {
     "test": {
       "name": "swimcoach-test",
@@ -36,6 +52,11 @@
       },
       "exports": {
         "Board": { "type": "durable-object", "storage": "sqlite" }
+      },
+      "vars": {
+        "ACCESS_TEAM_DOMAIN": "snowy-queen-54cf.cloudflareaccess.com",
+        "ACCESS_AUD": "091025920b1bd2727c95710a76add7858cc6788e6c3afc088ed4c0085b5e0e6d",
+        "SWIMCOACH_TEST_CLOCK": "on"
       }
     }
   }
