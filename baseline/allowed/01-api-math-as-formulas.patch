@@ -1,0 +1,71 @@
+diff --git a/contract/api.md b/contract/api.md
+index 09df8c5..0e81b31 100644
+--- a/contract/api.md
++++ b/contract/api.md
+@@ -5,11 +5,9 @@ load-bearing. V2 MUST reproduce everything in this document. The schemas in [`sc
+ its machine-checkable half: where the two disagree, this document wins, and the schema MUST be corrected
+ in the same commit.
+ 
+-The metric math is defined in [`docs/concept.md` section 4](../docs/concept.md) and, where that text is
+-silent, by `trend_of()`, `progress()` and `chance_to_finish()` in
+-[`reference/prototype/server.py`](../reference/prototype/server.py). This document says which inputs feed
+-that math and what the server returns; it does not restate the formulas. Since API 2026-12-15 those inputs
+-count active work only (6.3), which the prototype does not.
++The metric math is defined in [`docs/concept.md` section 4](../docs/concept.md), and section 6.3 below
++writes it out as formulas, which also settle what that text leaves unsaid. This document says which inputs
++feed that math and what the server returns. Since API 2026-12-15 those inputs count active work only (6.3).
+ 
+ ## 1. Conventions
+ 
+@@ -310,16 +308,40 @@ Reports sent in one pause share one moment in active time. Each of their samples
+ older than the newest, the one closest to `trend_minutes` older; on a tie, the first received. A sample less than
+ `min_history_minutes` older MUST NOT be taken, even when it is closer to `trend_minutes`.
+ 
++**The trend's formulas.** Subscript 1 is the newest sample and subscript 0 the comparison sample. For each,
++`s` is its `active_hours` in whole seconds as above, `c` its clock (its `active_hours` over the newest report's
++`cap_hours`), `d` its `finished`, `n` its counted cards, and `w = d / n` its work. Because `s1 - s0` is at least
++`min_history_minutes`, `c1 > c0` whenever there is a trend.
++
++| Field | Formula |
++| --- | --- |
++| `delta` | `w1 / c1 - w0 / c0`: the RTR now less the RTR then |
++| `minutes` | `(s1 - s0) / 60`, rounded to the nearest whole minute. An exact half minute MUST round to the even minute: 58.5 gives 58, 59.5 and 60.5 give 60, 61.5 gives 62 |
++| `pace` | `max(0, (w1 - w0) / (c1 - c0))` |
++| `proj` | `w1 + pace × (1 - c1)` while `c1 < 1`; `null` from `c1 = 1` on |
++| `finish` | `c1` when `w1 >= 1`; otherwise `c1 + (1 - w1) / pace` when `pace > 0`; otherwise `null` |
++| `recent_done` | `max(0, d1 - d0)`: the tickets landed in the look-back, never below 0 |
++| `to_go` | `n1 - d1` |
++
++**The chance's formula.** With `k = recent_done`, `span = c1 - c0`, `n = to_go` and `left = 1 - c1`,
++`chance_on_time` is:
++
++- `1` when `n <= 0`;
++- otherwise `0` when `left <= 0` (no time left) or `span <= 0` (the look-back used no clock, which cannot happen
++  while there is a trend, because `c1 > c0`);
++- otherwise, with `r = k + 0.5` and `p = span / (span + left)`, `1 - Σ NB(j)` over `j` from 0 to `n - 1`, where
++  `NB(j) = Γ(r + j) / (Γ(r) × j!) × p^r × (1 - p)^j` is the negative binomial of `docs/concept.md` section 4.4.
++
+ | Field | Rule |
+ | --- | --- |
+ | `work` | `finished / counted`; `null` when no card is counted |
+ | `clock` | `active_hours / cap_hours`; MAY exceed 1 |
+ | `rtr` | `work / clock`; `null` when `work` is `null` or `clock` is 0 |
+-| `trend` | The prototype's `trend_of()` over the milestone's samples read as above, field for field (`delta`, `minutes`, `pace`, `proj`, `finish`, `recent_done`, `to_go`); `null` while any "too early to call" gate of `docs/concept.md` section 4.6 fails |
++| `trend` | The trend's formulas above, over the milestone's samples read as above, field for field (`delta`, `minutes`, `pace`, `proj`, `finish`, `recent_done`, `to_go`); `null` while any "too early to call" gate of `docs/concept.md` section 4.6 fails |
+ | `too_early` | `true` exactly when `trend` is `null` |
+ | `trend_bin` | From `trend.delta` by the bins of `docs/concept.md` section 4.2: `sharp_up` (>= +0.20), `up` (>= +0.05), `sharp_down` (<= -0.20), `down` (<= -0.05), else `flat`. `null` when `trend` is |
+ | `projection_hours` | `trend.finish × cap_hours`: the active hours at which the last card lands. `null` when `trend` or `trend.finish` is |
+-| `chance_on_time` | `chance_to_finish(recent_done, clock span, to_go, 1 - clock)` from section 4.4. `null` when `trend` is |
++| `chance_on_time` | The chance's formula above, from `docs/concept.md` section 4.4. `null` when `trend` is |
+ | `call` | From `chance_on_time` (section 4.5): `on_time` (>= 0.70), `running_late` (<= 0.30), else `toss_up`. `null` when `trend` is |
+ 
+ - The samples are all of the milestone's stored samples since its hours last went down (4.4 step 4), or from
+@@ -332,6 +354,8 @@ older than the newest, the one closest to `trend_minutes` older; on a tie, the f
+ - **Values MUST NOT be rounded** in `metrics`. Consumers compare with a tolerance.
+ - **`chance_on_time` at the limits.** When the negative binomial's success probability `p` rounds to
+   exactly 0 in floating point, `chance_on_time` MUST be 1; when `1 - p` rounds to 0, it MUST be 0.
++  These limits belong to the third case of the chance's formula above, and its first two cases come first: a
++  `span <= 0` gives 0, not this limit's 1, though it cannot happen while there is a trend.
+   These are the mathematical limits. The prototype raises `ValueError` there instead, so an
+   implementation ported from it literally would fail at those points (MVP-04 B, PR #9 review).
+ - `metrics` ignores decision D1 on purpose. A one-story milestone still gets its math, so the golden

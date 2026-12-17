@@ -1,0 +1,21 @@
+{
+  "name": "swimcoach-preact-proof",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway spike for localswim #0118: can Preact with TSX meet what 1.0's page has to do?",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/main.tsx --bundle --format=esm --target=safari17 --outfile=dist/main.js --jsx=automatic --jsx-import-source=preact",
+    "serve": "node serve.mjs",
+    "test": "npm run typecheck && npm run build && flock /tmp/swimcoach-webkit.lock playwright test"
+  },
+  "dependencies": {
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}

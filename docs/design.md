@@ -1079,8 +1079,8 @@ Lint and format are the repository card's choice, and every part follows them.
 
 - **A page part's browser cases run on the built page** with `node acceptance/ui/run.ts --local dist/page`, and MAY be
   narrowed with `--cases` to a module that lists the cases of the part's ledger rows. The suite answers the page's
-  polls itself, so no server is needed. On this host every WebKit run is wrapped in `flock /tmp/swimcoach-webkit.lock`
-  until the repository has its own slot lock.
+  polls itself, so no server is needed. On this host every WebKit run MUST be wrapped in `dev/webkit-slot.sh`
+  (`AGENTS.md`, "The host").
 - **A pure module of the page is `.ts`, not `.tsx`, and imports no DOM**, so Node tests it as it is.
 - **Each part's tests MUST NOT run another part's code**, but `shared/` and `page/kit/words.ts`. They MAY import
   another part's types.
