@@ -1,0 +1,13 @@
+diff --git a/contract/schemas/state.schema.json b/contract/schemas/state.schema.json
+index 2b1f739..5c72b19 100644
+--- a/contract/schemas/state.schema.json
++++ b/contract/schemas/state.schema.json
+@@ -57,7 +57,7 @@
+     },
+     "nullableNumber": { "oneOf": [{ "type": "number" }, { "type": "null" }] },
+     "trend": {
+-      "description": "The prototype's trend_of() result, field for field, over samples read as contract/api.md 6.3 says: in active time, against the cap now in force, without cards waiting on Terry. Null while too early to call.",
++      "description": "The trend of contract/api.md 6.3, by its formulas, field for field, over samples read as that section says: in active time, against the cap now in force, without cards waiting on Terry. Null while too early to call.",
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["delta", "minutes", "pace", "proj", "finish", "recent_done", "to_go"],

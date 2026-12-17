@@ -1,0 +1,280 @@
+{
+  "now": 1794573043.4759386,
+  "last_report_at": 1794573043.0,
+  "feed": "live",
+  "thresholds": {
+    "stale_minutes": 25,
+    "stall_minutes": 45,
+    "trend_minutes": 60,
+    "min_history_minutes": 45,
+    "min_block_used": 0.15,
+    "min_stories_for_rtr": 3
+  },
+  "milestones": [
+    {
+      "project": "FGA",
+      "milestone": "T04",
+      "agent": "claude",
+      "active_hours": 1.83,
+      "cap_hours": 4.0,
+      "lanes": {
+        "ready_for_work": 2,
+        "in_progress": 1,
+        "needs_terry": 0,
+        "ready_for_review": 4,
+        "completed": 0
+      },
+      "needs_me": null,
+      "first_report_at": 1794567043,
+      "updated_at": 1794573043.0,
+      "last_move_at": 1794572443.0,
+      "active_minutes_since_move": 9.6,
+      "finished": 4,
+      "total": 7,
+      "stale": false,
+      "stalled": false,
+      "mode": "ratio",
+      "color": "green",
+      "reason": "on_time",
+      "metrics": {
+        "work": 0.5714285714285714,
+        "clock": 0.4575,
+        "rtr": 1.2490241998438718,
+        "too_early": false,
+        "trend": {
+          "delta": 0.5605560414961954,
+          "minutes": 60,
+          "pace": 1.7142857142857142,
+          "proj": 1.5014285714285713,
+          "finish": 0.7075,
+          "recent_done": 3,
+          "to_go": 3
+        },
+        "trend_bin": "sharp_up",
+        "projection_hours": 2.83,
+        "chance_on_time": 0.8750602493238056,
+        "call": "on_time"
+      },
+      "spark": [
+        [
+          1794567043,
+          0.0
+        ],
+        [
+          1794567643,
+          0.0
+        ],
+        [
+          1794568243,
+          1.1429
+        ],
+        [
+          1794568843,
+          0.8529
+        ],
+        [
+          1794569443,
+          0.6885
+        ],
+        [
+          1794570043,
+          1.1429
+        ],
+        [
+          1794570643,
+          0.9768
+        ],
+        [
+          1794571243,
+          1.2889
+        ],
+        [
+          1794571843,
+          1.1429
+        ],
+        [
+          1794572443,
+          1.3687
+        ],
+        [
+          1794573043,
+          1.249
+        ]
+      ]
+    },
+    {
+      "project": "localswim V2",
+      "milestone": "T06",
+      "agent": "codex",
+      "active_hours": 1.5,
+      "cap_hours": 2.5,
+      "lanes": {
+        "ready_for_work": 0,
+        "in_progress": 1,
+        "needs_terry": 1,
+        "ready_for_review": 4,
+        "completed": 0
+      },
+      "needs_me": "1 ticket in Needs Terry",
+      "first_report_at": 1794568243,
+      "updated_at": 1794573043.0,
+      "last_move_at": 1794573043.0,
+      "active_minutes_since_move": 0.0,
+      "finished": 4,
+      "total": 6,
+      "stale": false,
+      "stalled": false,
+      "mode": "ratio",
+      "color": "red",
+      "reason": "needs_terry",
+      "metrics": {
+        "work": 0.8,
+        "clock": 0.6,
+        "rtr": 1.3333333333333335,
+        "too_early": false,
+        "trend": {
+          "delta": 0.5000000000000002,
+          "minutes": 60,
+          "pace": 1.5833333333333337,
+          "proj": 1.4333333333333336,
+          "finish": 0.7263157894736841,
+          "recent_done": 3,
+          "to_go": 1
+        },
+        "trend_bin": "sharp_up",
+        "projection_hours": 1.8157894736842104,
+        "chance_on_time": 0.9116116523516816,
+        "call": "on_time"
+      },
+      "spark": [
+        [
+          1794568243,
+          0.0
+        ],
+        [
+          1794568843,
+          1.2626
+        ],
+        [
+          1794569443,
+          0.8333
+        ],
+        [
+          1794570043,
+          1.2438
+        ],
+        [
+          1794570643,
+          1.004
+        ],
+        [
+          1794571243,
+          1.25
+        ],
+        [
+          1794571843,
+          1.0684
+        ],
+        [
+          1794572443,
+          1.1278
+        ],
+        [
+          1794573043,
+          1.3333
+        ]
+      ]
+    },
+    {
+      "project": "search-index",
+      "milestone": "T03",
+      "agent": "codex",
+      "active_hours": 1.83,
+      "cap_hours": 2.0,
+      "lanes": {
+        "ready_for_work": 2,
+        "in_progress": 1,
+        "needs_terry": 1,
+        "ready_for_review": 1,
+        "completed": 0
+      },
+      "needs_me": "Pick an index strategy: per-tenant or shared",
+      "first_report_at": 1794567043,
+      "updated_at": 1794573043.0,
+      "last_move_at": 1794571843.0,
+      "active_minutes_since_move": 19.8,
+      "finished": 1,
+      "total": 5,
+      "stale": false,
+      "stalled": false,
+      "mode": "ratio",
+      "color": "red",
+      "reason": "needs_terry",
+      "metrics": {
+        "work": 0.25,
+        "clock": 0.915,
+        "rtr": 0.27322404371584696,
+        "too_early": false,
+        "trend": {
+          "delta": -0.20870366712752658,
+          "minutes": 60,
+          "pace": 0.09999999999999998,
+          "proj": 0.2585,
+          "finish": 8.415000000000003,
+          "recent_done": 0,
+          "to_go": 3
+        },
+        "trend_bin": "sharp_down",
+        "projection_hours": 16.830000000000005,
+        "chance_on_time": 0.0010159051015340426,
+        "call": "running_late"
+      },
+      "spark": [
+        [
+          1794567043,
+          0.0
+        ],
+        [
+          1794567643,
+          0.0
+        ],
+        [
+          1794568243,
+          0.0
+        ],
+        [
+          1794568843,
+          0.597
+        ],
+        [
+          1794569443,
+          0.4819
+        ],
+        [
+          1794570043,
+          0.4
+        ],
+        [
+          1794570643,
+          0.3419
+        ],
+        [
+          1794571243,
+          0.3008
+        ],
+        [
+          1794571843,
+          0.3333
+        ],
+        [
+          1794572443,
+          0.2994
+        ],
+        [
+          1794573043,
+          0.2732
+        ]
+      ]
+    }
+  ]
+}

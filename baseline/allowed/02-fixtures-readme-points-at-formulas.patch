@@ -1,0 +1,72 @@
+diff --git a/contract/fixtures/README.md b/contract/fixtures/README.md
+index e31581a..f46295e 100644
+--- a/contract/fixtures/README.md
++++ b/contract/fixtures/README.md
+@@ -70,14 +70,14 @@ requires.
+ 
+ ### The frozen keys
+ 
+-| Key | Value | Prototype source |
++| Key | Value | Defined by |
+ | --- | --- | --- |
+-| `rtr` | `work / clock` for the newest report; `null` when no card is left to count or clock is 0 | `progress()` |
+-| `trend_bin` | `sharp_up`, `up`, `flat`, `down`, `sharp_down`; `null` while too early | `trend_of()` `delta`, binned at +-0.20 and +-0.05 as page line 160 does |
+-| `projection_hours` | Active hours at which the last story lands: `finish * cap_hours`; `null` when the recent pace is 0 ("No progress") | `trend_of()` `finish` |
+-| `chance_on_time` | Chance every story lands within the cap, 0 to 1 | `trend_of()` `chance`, from `chance_to_finish()` |
+-| `call` | `on_time` (chance >= 0.7), `toss_up`, or `running_late` (chance <= 0.3); `null` while too early | Cutoffs from page line 167 |
+-| `too_early` | `true` exactly when `trend_of()` returned nothing | `trend_of()` |
++| `rtr` | `work / clock` for the newest report; `null` when no card is left to count or clock is 0 | `contract/api.md` 6.3, `rtr` |
++| `trend_bin` | `sharp_up`, `up`, `flat`, `down`, `sharp_down`; `null` while too early | `contract/api.md` 6.3, `trend_bin`, from the trend's `delta` |
++| `projection_hours` | Active hours at which the last story lands: `finish * cap_hours`; `null` when the recent pace is 0 ("No progress") | `contract/api.md` 6.3, `projection_hours`, from the trend's `finish` |
++| `chance_on_time` | Chance every story lands within the cap, 0 to 1 | `contract/api.md` 6.3, the chance's formula |
++| `call` | `on_time` (chance >= 0.7), `toss_up`, or `running_late` (chance <= 0.3); `null` while too early | `contract/api.md` 6.3, `call` |
++| `too_early` | `true` exactly when there is no trend | `contract/api.md` 6.3, `too_early` |
+ 
+ ### Keys this generator added
+ 
+@@ -85,12 +85,12 @@ The interfaces document allows extra `expected` keys that the prototype computes
+ them. Their names match MVP-01 A's draft `contract/schemas/state.schema.json` (`metrics` and the
+ milestone's `finished`, `total`, `stalled`, `mode`, `color` and `reason`):
+ 
+-| Key | Value | Prototype source |
++| Key | Value | Defined by |
+ | --- | --- | --- |
+-| `work`, `clock` | The newest report's share of the counted stories finished (`null` when none is counted), and share of the cap used | `progress()` |
++| `work`, `clock` | The newest report's share of the counted stories finished (`null` when none is counted), and share of the cap used | `contract/api.md` 6.3 |
+ | `finished`, `total` | The newest report's counts over all five lanes | api.md 6.2 |
+-| `trend` | `trend_of()`'s own dict without `chance` (that is `chance_on_time`): `delta`, `minutes`, `pace`, `proj`, `finish`, `recent_done`, `to_go`; `null` while too early | `trend_of()` |
+-| `stalled` | No lane count changed in 45 active minutes, measured at the newest report | `lane_sig()`, as `ingest()` uses it |
++| `trend` | The trend's formulas, without the chance (that is `chance_on_time`): `delta`, `minutes`, `pace`, `proj`, `finish`, `recent_done`, `to_go`; `null` while too early | `contract/api.md` 6.3 |
++| `stalled` | No lane count changed in 45 active minutes, measured at the newest report | `contract/api.md` 6.2 |
+ | `mode` | `ratio` when total >= 3, else `count_and_time` | api.md 6.5 (D1) |
+ | `color` | Card color: `done`, `red`, `yellow`, `gray` or `green` | api.md 6.6 (D1 included) |
+ | `reason` | Which row of api.md 6.6's table matched first | api.md 6.6 (D1 included) |
+@@ -98,8 +98,8 @@ milestone's `finished`, `total`, `stalled`, `mode`, `color` and `reason`):
+ Three of these need a clock, and the format carries none. `stalled`, `color` and `reason` are measured
+ with "now" equal to the newest report's arrival, so they never reflect a silent agent.
+ 
+-The metric keys do not change when a milestone finishes; only `color` and `reason` do. `trend_of()` keeps
+-returning a trend after the last story lands, so `alldone` carries `sharp_up`, a chance of 1.0 and
++The metric keys do not change when a milestone finishes; only `color` and `reason` do. The trend's formulas keep
++giving a trend after the last story lands, so `alldone` carries `sharp_up`, a chance of 1.0 and
+ `on_time`, with `color` `done`. The prototype's page hides all of that once a milestone is done.
+ 
+ ## The scenarios
+@@ -215,7 +215,7 @@ prototype's value. D1 is decided, so it is not here: see "Expected keys".
+ 1. **Midnight rollover (concept.md section 11): decided.** There is no day boundary (`contract/api.md` 6.9),
+    so this fixture keeps its value. What was open: the prototype's page fetches samples since local
+    midnight, so it would show `midnight-rollover` as too early to call (3 samples, 20 minutes of
+-   history). The concept lists that as a defect. `trend_of()` itself has no day boundary, so the
++   history). The concept lists that as a defect. The trend's formulas (`contract/api.md` 6.3) have no day boundary, so the
+    fixture expects the full-series value: `on_time`.
+ 2. **Needs Terry against RTR: decided.** Terry, 2026-12-15: "Leave them out". `keyboard` and `offline`
+    changed with it (API 2026-12-15).
+@@ -225,7 +225,7 @@ prototype's value. D1 is decided, so it is not here: see "Expected keys".
+    newest, both included, not the samples in the 45-minute history span. The concept's old wording allowed either reading.
+    `four-samples` holds the prototype's: it has only 3 samples in the 45 minutes.
+ 4. **No time span gives no chance (concept.md section 4.4).** The concept says only that no time left
+-   gives 0. `chance_to_finish()` also returns 0 when the clock did not move over the look-back. No
++   gives 0. The chance's formula (`contract/api.md` 6.3) also gives 0 when the clock did not move over the look-back. No
+    fixture hits this.
+ 5. **Almost every arrow is sharp: decided.** The bins were measured on 191 real milestones and Terry kept
+    them (2026-12-15; `docs/planning/v0.08-metrics-data.md`).
