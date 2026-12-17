@@ -7,7 +7,9 @@ RFC 2119 keywords; the capitals are load-bearing.
 > swaps 2.0 over 1.0. The results go back to the architect, and into `docs/proofs/swap.md` in `swimcoach-2`.
 >
 > **The keeper ran it at commit `6638840` on 2026-12-17, and it passed** ([`docs/proofs/swap.md`](../../docs/proofs/swap.md)).
-> Two changes since, from that run: steps 3 to 5 run inside one `try`/`finally`, and the note on `probe.ps1`'s exit code.
+> Changes since, from that run and its review: steps 3 to 5 are one `try`/`finally` block written out in full, with a
+> guard on `$Before`; the rollback takes the update mode flag where wrangler offers it; and the note on `probe.ps1`'s
+> exit code.
 
 **Step 1 decides between two paths, and one of them is one way for `swimcoach-test`.** If Cloudflare shows the live
 2026-11-14 build declaring `Board` through `exports`, the swap runs on it as it is. If it shows `migrations`, or cannot
@@ -77,15 +79,20 @@ New-Item -ItemType Directory -Force $Rec | Out-Null
   1.3 MAY deploy what this checkout holds.
 - The hash printed MUST equal `$ExpectedStandIn`. If it does not, the clone's line endings were changed: stop and
   report it.
-- Then pick the Durable Object update mode. A recent wrangler defers a Durable Object's new code by up to five
-  minutes unless told otherwise; this run wants it at once, where wrangler offers the choice:
+- Then pick the Durable Object update mode, for the deploy and for the rollback. A recent wrangler defers a Durable
+  Object's new code by up to five minutes unless told otherwise; this run wants it at once, where wrangler offers the
+  choice:
 
 ```powershell
 $DoMode = @()
 if (& $Wr deploy --help 2>&1 | Select-String -SimpleMatch 'durable-objects-code-update-mode') {
   $DoMode = @('--durable-objects-code-update-mode', 'immediate')
 }
-"Durable Object update mode flag: $($DoMode -join ' ')"
+$DoModeRollback = @()
+if (& $Wr rollback --help 2>&1 | Select-String -SimpleMatch 'durable-objects-code-update-mode') {
+  $DoModeRollback = @('--durable-objects-code-update-mode', 'immediate')
+}
+"Durable Object update mode flag, deploy: $($DoMode -join ' '); rollback: $($DoModeRollback -join ' ')"
 ```
 
 ## 1. Find how `swimcoach-test` declares `Board`, and upgrade it if it must
@@ -203,86 +210,76 @@ $T = [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
   writing to the board, or its answer at a fixed time is not stable: stop, run step 7, and report both files.
   Nothing has changed since step 1.
 
-## Steps 3 to 5 run inside one `try`/`finally`
+## Steps 3 to 5: one block, so the rollback cannot be skipped
 
-So that nothing between them can skip the rollback, put the commands of steps 3 and 4 in the `try` and those of step
-5 in the `finally`, and run it as one block:
+**Steps 3 to 5 MUST be run as the one block below, pasted whole into the same PowerShell window as steps 0 to 2.**
+The deploy and the checks of the stand-in are in the `try`; the rollback is in the `finally`, which runs whatever
+happens in the `try`, a `throw` or an error included. The sections after it say what each part MUST show.
 
 ```powershell
+if (-not $Before) { throw '$Before is not set: run step 2 first. Nothing has been deployed.' }
 try {
   # Step 3: the dry run, its check, the deploy and its status.
-  # Step 4: the checks of the stand-in.
-} finally {
-  $liveNow = ((& $Wr deployments status --name swimcoach-test --json 2>$null | Out-String) | ConvertFrom-Json).versions[0].version_id
-  if ($liveNow -ne $Before) {
-    # Step 5: the rollback and its status.
-  } else {
-    "Still on $Before: nothing to roll back."
+  & $Wr deploy --config (Join-Path $Spike 'wrangler.jsonc') --dry-run 2>&1 | Tee-Object (Join-Path $Rec '3-dry-run.txt')
+  if (Select-String -SimpleMatch -Quiet 'no live `exports` entry' (Join-Path $Rec '3-dry-run.txt')) {
+    throw 'The dry run does not see the stand-in''s Board export. Nothing has been deployed.'
   }
+  & $Wr deploy --config (Join-Path $Spike 'wrangler.jsonc') --message 'swap proof 0119: stand-in' @DoMode 2>&1 |
+    Tee-Object (Join-Path $Rec '3-deploy.txt')
+  "wrangler exit: $LASTEXITCODE"
+  & $Wr deployments status --name swimcoach-test 2>&1 | Tee-Object (Join-Path $Rec '3-status.txt')
+
+  # Step 4: the checks of the stand-in.
+  $deadline = (Get-Date).AddSeconds(90)
+  do {
+    $line = & $Probe -Path "$Api/state" -Out (Join-Path $Rec '4-state.json')
+    $line
+    if ($line -match 'stand-in header 0119 stand-in') { break }
+    Start-Sleep -Seconds 5
+  } while ((Get-Date) -lt $deadline)
+  & $Probe -Path '/__swap-proof' -Out (Join-Path $Rec '4-swap-proof.json')
+  Get-Content (Join-Path $Rec '4-swap-proof.json')
+  & $Probe -Path '/healthz' -Out (Join-Path $Rec '4-healthz.json')
+} finally {
+  # Step 5: the rollback, unless 1.0's version is still the live one.
+  $liveNow = ((& $Wr deployments status --name swimcoach-test --json 2>$null | Out-String) | ConvertFrom-Json).versions[0].version_id
+  "Live before the rollback: ${liveNow}"
+  if ($liveNow -ne $Before) {
+    & $Wr rollback $Before --name swimcoach-test --message 'swap proof 0119: back to 1.0' --yes @DoModeRollback 2>&1 |
+      Tee-Object (Join-Path $Rec '5-rollback.txt')
+    "wrangler exit: $LASTEXITCODE"
+  } else {
+    "Still on ${Before}: nothing to roll back."
+  }
+  & $Wr deployments status --name swimcoach-test 2>&1 | Tee-Object (Join-Path $Rec '5-status.txt')
 }
 ```
 
-If the dry run's check in step 3 fails, end the `try` with `throw` before the deploy. The `finally` then finds
-`$Before` still live and changes nothing. If the status cannot be read, `$liveNow` is empty and the rollback runs.
+- `$Before` is checked before the `try`, because `wrangler rollback` with no version rolls back one version further
+  than 1.0.
+- If the status cannot be read, `$liveNow` is empty, and the rollback runs.
 
 ## 3. Deploy the stand-in over `swimcoach-test`
 
-First a dry run, which uploads nothing:
-
-```powershell
-& $Wr deploy --config (Join-Path $Spike 'wrangler.jsonc') --dry-run 2>&1 | Tee-Object (Join-Path $Rec '3-dry-run.txt')
-Select-String -SimpleMatch -Quiet 'no live `exports` entry' (Join-Path $Rec '3-dry-run.txt')
-```
-
-- The output MUST list `env.BOARD (Board)` as a Durable Object, and the last line MUST print `False`. If it prints
-  `True`, wrangler does not see the stand-in's `Board` export: MUST NOT deploy. Cloudflare reconciles a deploy with no
-  export "against an empty config", and what that does to 1.0's board is not documented. Stop, run step 7, and
-  report it.
-
-Then the deploy:
-
-```powershell
-& $Wr deploy --config (Join-Path $Spike 'wrangler.jsonc') --message 'swap proof 0119: stand-in' @DoMode 2>&1 |
-  Tee-Object (Join-Path $Rec '3-deploy.txt')
-"wrangler exit: $LASTEXITCODE"
-& $Wr deployments status --name swimcoach-test 2>&1 | Tee-Object (Join-Path $Rec '3-status.txt')
-```
-
-- Expected: the deploy succeeds and names `swimcoach-test`, and the status shows one new version at 100%, not
+- The dry run MUST list `env.BOARD (Board)` as a Durable Object and MUST NOT print `no live exports entry`. If it
+  does, the block throws before the deploy: wrangler does not see the stand-in's `Board` export, and Cloudflare
+  reconciles a deploy with no export "against an empty config", which is not documented for 1.0's board. The
+  `finally` then finds `$Before` still live and changes nothing. Run step 7 and report it.
+- Expected: the deploy succeeds and names `swimcoach-test`, and `3-status.txt` shows one new version at 100%, not
   `$Before`.
-- If the deploy fails, go to [failure A](#a-the-deploy-in-step-3-fails). Keep its whole output: if wrangler or
-  Cloudflare refused it over the `Board` export, that is the finding.
+- If the deploy fails, keep its whole output: if wrangler or Cloudflare refused it over the `Board` export, that is
+  the finding. The `finally` rolls back only if a version other than `$Before` went live.
 
 ## 4. Check the address answers with the stand-in
-
-```powershell
-$deadline = (Get-Date).AddSeconds(90)
-do {
-  $line = & $Probe -Path "$Api/state" -Out (Join-Path $Rec '4-state.json')
-  $line
-  if ($line -match 'stand-in header 0119 stand-in') { break }
-  Start-Sleep -Seconds 5
-} while ((Get-Date) -lt $deadline)
-& $Probe -Path '/__swap-proof' -Out (Join-Path $Rec '4-swap-proof.json')
-Get-Content (Join-Path $Rec '4-swap-proof.json')
-& $Probe -Path '/healthz' -Out (Join-Path $Rec '4-healthz.json')
-```
 
 - Expected: within 90 seconds the state answers `200` with `stand-in header 0119 stand-in` and SHA-256
   `$ExpectedStandIn`, and `4-swap-proof.json` shows `"empty": true`, with no `kv_keys` and no `sql_tables` but the
   platform's own.
-- **Whatever this step shows, go on to step 5.** A wrong answer here is a result to report, not a reason to stop.
+- A wrong answer here is a result to report. The block goes on to the rollback whatever it shows.
 
 ## 5. Roll back to 1.0
 
-```powershell
-& $Wr rollback $Before --name swimcoach-test --message 'swap proof 0119: back to 1.0' --yes 2>&1 |
-  Tee-Object (Join-Path $Rec '5-rollback.txt')
-"wrangler exit: $LASTEXITCODE"
-& $Wr deployments status --name swimcoach-test 2>&1 | Tee-Object (Join-Path $Rec '5-status.txt')
-```
-
-- Expected: the status shows `$Before` at 100%.
+- Expected: `5-status.txt` shows `$Before` at 100%.
 - If it does not, go to [failure B](#b-the-rollback-in-step-5-fails).
 
 ## 6. Check 1.0 is back with its board as it was
@@ -351,18 +348,20 @@ changed but perhaps the marker milestone: run step 7 to remove it, then report.
 
 ### A. The deploy in step 3 fails
 
-1. Run `& $Wr deployments status --name swimcoach-test`.
-2. If `$Before` is still the only version at 100%, nothing was deployed: run step 6 and step 7, then report.
-3. If any other version is live, run step 5, then go on from there.
+The block's `finally` has already acted on it, and `5-status.txt` shows the outcome.
+
+1. If `$Before` is the only version at 100%, nothing is left deployed: run step 6 and step 7, then report.
+2. If any other version is live, the rollback failed: go to failure B.
 
 ### B. The rollback in step 5 fails
 
 Take these in order, and stop at the first that leaves 1.0 at 100% in `deployments status`: `$Before` after 1 or 2, the
 new version after 3. Then run step 6 and step 7.
 
-1. Run the same `rollback` command once more.
+1. Run the rollback once more:
+   `& $Wr rollback $Before --name swimcoach-test --message 'swap proof 0119: back to 1.0' --yes @DoModeRollback`
 2. Deploy the version directly:
-   `& $Wr versions deploy "$Before@100" --name swimcoach-test --message 'swap proof 0119: back to 1.0' --yes`
+   `& $Wr versions deploy "${Before}@100" --name swimcoach-test --message 'swap proof 0119: back to 1.0' --yes`
 3. If Cloudflare refuses both, deploy current 1.0 from 1.0's checkout:
    `Set-Location $Repo1; & $Wr deploy --env test @DoMode`. `--env test` MUST be there. On the upgrade path this is
    the same code as `$Before`, as a new version. On the as-is path it is the upgrade of 1.3, done now because the

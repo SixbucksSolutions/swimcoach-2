@@ -33,14 +33,31 @@ run() { # $1 = config, $2 = persist dir
 trap '[ -n "$pid" ] && kill "$pid" 2>/dev/null || true' EXIT
 rm -rf "$scratch/rehearse" "$scratch/negative"
 
+fail=0
+check() { # $1 = what, $2 = expected substring, $3 = actual text
+  if [[ "$3" == *"$2"* ]]; then echo "Pass: $1"; else echo "FAIL: $1: expected $2 in $3"; fail=1; fi
+}
+get() { curl -s "http://127.0.0.1:$port$1" | tr -d '\n '; }
+
 echo "Rehearsal: old board, stand-in, old board again"
-run "$old" "$scratch/rehearse"; curl -s "http://127.0.0.1:$port/?w=FGA-T04"; echo
+run "$old" "$scratch/rehearse"
+check "The old board holds its row" '"rows":[{"v":"FGA-T04"}]' "$(get '/?w=FGA-T04')"
 run "$new" "$scratch/rehearse"
 curl -s -o "$scratch/stand-in-state.json" "http://127.0.0.1:$port/api/2026-12-15/state"
-cmp "$scratch/stand-in-state.json" "$here/expected-state.json" && echo "Stand-in state matches expected-state.json"
-curl -s "http://127.0.0.1:$port/__swap-proof" | tr -d '\n '; echo
-run "$old" "$scratch/rehearse"; curl -s "http://127.0.0.1:$port/"; echo
+if cmp -s "$scratch/stand-in-state.json" "$here/expected-state.json"; then
+  echo "Pass: The stand-in's state matches expected-state.json"
+else
+  echo "FAIL: The stand-in's state differs from expected-state.json"; fail=1
+fi
+check "The stand-in's object was empty when first opened" '"empty":true' "$(get /__swap-proof)"
+run "$old" "$scratch/rehearse"
+check "The old board came back with its row, and only it" '"rows":[{"v":"FGA-T04"}]}' "$(get /)"
 
 echo "Negative control: a table planted in the stand-in's object MUST read as not empty"
-run "$old" "$scratch/negative"; curl -s "http://127.0.0.1:$port/?obj=$object&w=planted"; echo
-run "$new" "$scratch/negative"; curl -s "http://127.0.0.1:$port/__swap-proof" | tr -d '\n '; echo
+run "$old" "$scratch/negative"
+check "The table is planted" '"rows":[{"v":"planted"}]' "$(get "/?obj=$object&w=planted")"
+run "$new" "$scratch/negative"
+check "The stand-in sees the planted table" '"empty":false' "$(get /__swap-proof)"
+
+if [ "$fail" -ne 0 ]; then echo "The rehearsal FAILED."; exit 1; fi
+echo "The rehearsal passed."

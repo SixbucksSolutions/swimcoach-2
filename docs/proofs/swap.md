@@ -17,9 +17,9 @@ empty when the stand-in first opened it. `wrangler rollback` then put 1.0's reco
 
 - **What it proves:** a deploy that repeats 1.0's `exports` entry for `Board` is accepted as a code change, 1.0's
   object is left untouched while another Worker version runs, and a rollback across that deploy is allowed.
-- **What it does not prove: a large board.** `swimcoach-test`'s board was empty, so the run put one marker milestone
-  on it and compared an 806-byte board. That shows the object survives untouched, which does not depend on its size,
-  but it was not shown with production's board.
+- **What it does not prove: a large board, or that it always holds.** This was one run. `swimcoach-test`'s board was
+  empty, so the run put one marker milestone on it and compared an 806-byte board. It shows the object survived
+  untouched. That is not expected to depend on the board's size, but it was not shown with production's board.
 - **`swimcoach-test` was not upgraded.** Its live build already declared `Board` through `exports`, so the run took
   the as-is path. It still runs its 2026-11-14 build (API `2026-11-14`), and the "`swimcoach-test` runs an older
   build" limit in 1.0's handoff stands.
@@ -36,7 +36,8 @@ empty when the stand-in first opened it. `wrangler rollback` then put 1.0's reco
 - **Back:** `wrangler rollback` to the 1.0 version recorded first, and 1.0's state at one fixed `Swimcoach-Test-Now`
   time compared byte for byte with the state recorded before.
 - **The keeper's tools:** the runbook at commit `6638840`, wrangler 4.175.0 through 1.0's `scripts/wrangler.ps1`, with
-  `--durable-objects-code-update-mode immediate` on the deploy and the rollback. 1.0's checkout was clean at
+  `--durable-objects-code-update-mode immediate` on the stand-in's deploy. The rollback did not pass it: the runbook at
+  `6638840` gave it only to deploys. It now gives it to the rollback too, where wrangler offers it. 1.0's checkout was clean at
   `origin/main` `b5a4f97`. The keeper's records are in `%TEMP%\swap-proof-0119-records` on Terry's laptop.
 
 ## What changed from the plan's wording
@@ -52,23 +53,37 @@ documents, read 2026-12-17:
   `migrations` array" (the same page, and [Rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)).
 - "Gradual deployments are not supported with `exports`", and lifecycle changes go only through `wrangler deploy`.
 
-## What 2.0's own swap MUST carry from this
+## What turn 8's swap MUST carry from this
 
-- **2.0's deploy configuration MUST declare `Board` through `exports` with `"storage": "sqlite"`.** A Worker already on
-  `exports` that is deployed without the entry is reconciled "against an empty config", and what that does to 1.0's
-  board is not documented. Wrangler 4.176 only warns, with `no live exports entry`. The runbook refuses to deploy when
-  a dry run prints that warning; the check was shown to fire on a configuration without the entry.
-- **Wrangler now defers Durable Object code updates by default**, by up to 300 seconds (`deferred`, `max_delay` 300
-  in wrangler 4.176), unless `--durable-objects-code-update-mode immediate` is given. Cloudflare's pages above do not
-  mention it. A running object can keep the old code for those minutes after a deploy or a rollback.
-- **2.0 MUST NOT open 1.0's object, and 1.0 never opens 2.0's.** The stand-in's object stays in the namespace after
-  the rollback; nothing removes it without code.
+RFC 2119 keywords, as at the top. These bind turn 8, which deploys 2.0 over production's `swimcoach`.
+
+- **Before deploying, turn 8 MUST read production's live version with `wrangler versions view <id> --name swimcoach
+  --json`, and MUST confirm its `script_runtime.exports` is `{"Board":{"type":"durable-object","storage":"sqlite"}}`.**
+  This run showed the version record carries it. If it shows anything else, turn 8 MUST NOT deploy, and MUST ask the
+  architect.
+- **2.0's deploy configuration MUST declare `Board` through `exports` with `"storage": "sqlite"`, exactly as 1.0 does,
+  and MUST NOT carry a `migrations` array.** A Worker already on `exports` that is deployed without the entry is
+  reconciled "against an empty config", and what that does to 1.0's board is not documented. Wrangler 4.176 only
+  warns, with `no live exports entry`. **A dry run MUST show no such warning before the deploy**; the runbook's check
+  was shown to fire on a configuration without the entry.
+- **Turn 8 MUST NOT make any lifecycle change to `Board`:** no migration, no change to its `exports` entry, no rename,
+  no delete. Rollbacks cannot cross one.
+- **Turn 8 MUST NOT use a gradual deployment.** Cloudflare does not support one with `exports`, and a split would
+  leave two versions answering one address.
+- **Turn 8's deploy and rollback SHOULD pass `--durable-objects-code-update-mode immediate`.** Wrangler now defers
+  Durable Object code updates by default, by up to 300 seconds (`deferred`, `max_delay` 300 in wrangler 4.176), and
+  Cloudflare's pages above do not mention it. Without the flag, a running object can keep the old code for those
+  minutes after a deploy or a rollback.
+- **2.0 MUST NOT open 1.0's object.** 1.0 never opens 2.0's. The stand-in's object stays in `swimcoach-test`'s
+  namespace after the rollback; nothing removes it without code.
+- **Steps 3 to 5 of the runbook MUST run as its one `try`/`finally` block**, so the rollback cannot be skipped.
 
 ## The local rehearsal
 
 [`spikes/swap-proof/rehearsal/rehearse.sh`](../../spikes/swap-proof/rehearsal/rehearse.sh) runs the same swap under
 Miniflare with a small stand-in for "a Worker whose `Board` holds a board" (not 1.0's code). It shows the stand-in's
-logic only, not Cloudflare's versions or rollback. On 2026-12-17, with wrangler 4.176.0:
+logic only, not Cloudflare's versions or rollback. It exits non-zero if any of the checks below fails. On 2026-12-17,
+with wrangler 4.176.0, it passed:
 
 - The old board's row survived the stand-in and came back unchanged.
 - The stand-in's object read as empty, and its state matched `expected-state.json` byte for byte.
@@ -83,7 +98,8 @@ record's UTC in parentheses. "Header" is the stand-in's `Swimcoach-Swap-Proof` h
 ### 0. Ready
 
 The clone was at `6638840d9c445578c10cba0d446fa4cf47e89f2f`, `expected-state.json` hashed to `e143efef…ecbb` as
-expected, and wrangler 4.175.0 offered `--durable-objects-code-update-mode`, so `immediate` was used.
+expected, and wrangler 4.175.0 offered `--durable-objects-code-update-mode`, so the stand-in's deploy used
+`immediate`.
 
 ### 1. How `swimcoach-test` declares `Board`: as is
 
