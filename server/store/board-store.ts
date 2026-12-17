@@ -6,14 +6,23 @@
 // The tables are made when they are missing, so a new Durable Object needs no migration. A change to them MUST keep
 // reading what an earlier build of 2.0 stored, because nothing migrates the board.
 //
-// Every name is stored as its JSON string literal, never as the text itself. A name MAY hold a lone surrogate
-// (contract/README.md), which SQLite's UTF-8 text would turn into U+FFFD: two names would then share one milestone,
-// and the stored spelling would not be the one the report sent. A JSON literal keeps every code unit, and the key's
-// U+0000 with it.
+// Names are stored as plain text, and a name that holds a lone surrogate MUST come out as 1.0's does (the architect,
+// 2026-12-17: 2.0 matches 1.0 here, and the contract's "stored spelling" goes to Terry). The report schema accepts a
+// lone surrogate (contract/README.md). A Durable Object's SQLite stores it as its three raw bytes, compares those bytes
+// exactly, and reads them back as three U+FFFD. 1.0, asked through its local service, behaves the same way:
+//
+// - A report, a duplicate check and a stop find the milestone and its samples by the key the request gives, bytes
+//   intact. The report's response echoes the name as sent.
+// - read() finds each milestone's samples by its key as read back. So a milestone whose name held a lone surrogate
+//   reads the samples of the milestone whose name holds three U+FFFD in its place, or none. A stop's response and the
+//   state show the name as read back.
+//
+// This MUST NOT be "fixed" here alone: it is 1.0's behavior, kept on purpose. sql-node.test-support.ts stores text the
+// Durable Object's way, so the tests over node:sqlite see the same.
 import type { Agent, Lanes, Report, SampleResult, StopRequest } from "../../shared/contract.ts";
 import { milestoneKey } from "../../shared/contract.ts";
 import type { MilestoneRecord, SampleRecord, TrackedMilestone } from "../records.ts";
-import type { ReportOutcome, Sql, SqlRow, SqlValue, StopOutcome } from "./api.ts";
+import type { ReportOutcome, Sql, SqlRow, StopOutcome } from "./api.ts";
 
 /** Samples received more than this many seconds before `now` are deleted (api.md 10). */
 export const RETENTION_SECONDS = 14 * 24 * 60 * 60;
@@ -60,19 +69,12 @@ const MILESTONE_COLUMNS =
 
 const SAMPLE_COLUMNS = "key, at, active_hours, finished, total, needs_terry";
 
-function encodeName(name: string): string {
-  return JSON.stringify(name);
-}
-
-function decodeName(stored: SqlValue | undefined, column: string): string {
-  if (typeof stored !== "string") {
+function textOf(row: SqlRow, column: string): string {
+  const value = row[column];
+  if (typeof value !== "string") {
     throw new Error(`The stored ${column} is not text.`);
   }
-  const name: unknown = JSON.parse(stored);
-  if (typeof name !== "string") {
-    throw new Error(`The stored ${column} is not a name.`);
-  }
-  return name;
+  return value;
 }
 
 function numberOf(row: SqlRow, column: string): number {
@@ -92,16 +94,12 @@ function agentOf(row: SqlRow): Agent {
 }
 
 function toMilestone(row: SqlRow): { readonly key: string; readonly record: MilestoneRecord } {
-  const key = row.key;
-  if (typeof key !== "string") {
-    throw new Error("The stored key is not text.");
-  }
   const needsMe = row.needs_me;
   return {
-    key,
+    key: textOf(row, "key"),
     record: {
-      project: decodeName(row.project, "project"),
-      milestone: decodeName(row.milestone, "milestone"),
+      project: textOf(row, "project"),
+      milestone: textOf(row, "milestone"),
       agent: agentOf(row),
       active_hours: numberOf(row, "active_hours"),
       cap_hours: numberOf(row, "cap_hours"),
@@ -112,7 +110,7 @@ function toMilestone(row: SqlRow): { readonly key: string; readonly record: Mile
         ready_for_review: numberOf(row, "ready_for_review"),
         completed: numberOf(row, "completed"),
       },
-      needs_me: needsMe === null || needsMe === undefined ? null : decodeName(needsMe, "needs_me"),
+      needs_me: needsMe === null || needsMe === undefined ? null : textOf(row, "needs_me"),
       first_report_at: numberOf(row, "first_report_at"),
       updated_at: numberOf(row, "updated_at"),
       last_move_at: numberOf(row, "last_move_at"),
@@ -142,9 +140,9 @@ function lanesDiffer(before: Lanes, after: Lanes): boolean {
   );
 }
 
-/** The key column's value for a (project, milestone): api.md 4.3's key, as a JSON literal. */
+/** The key column's value for a (project, milestone): api.md 4.3's key. */
 function keyOf(project: string, milestone: string): string {
-  return encodeName(milestoneKey(project, milestone));
+  return milestoneKey(project, milestone);
 }
 
 export class BoardStore {
@@ -199,8 +197,8 @@ export class BoardStore {
     sql.exec(
       `INSERT OR REPLACE INTO milestones (${MILESTONE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       key,
-      encodeName(report.project),
-      encodeName(report.milestone),
+      report.project,
+      report.milestone,
       report.agent,
       report.active_hours,
       report.cap_hours,
@@ -209,7 +207,7 @@ export class BoardStore {
       lanes.needs_terry,
       lanes.ready_for_review,
       lanes.completed,
-      report.needs_me === undefined ? null : encodeName(report.needs_me),
+      report.needs_me ?? null,
       firstReportAt,
       at,
       lastMoveAt,
@@ -282,25 +280,14 @@ export class BoardStore {
   /** Every tracked milestone with all its samples, in no particular order. */
   read(): TrackedMilestone[] {
     const sql = this.#sql;
-    return sql.transaction(() => {
-      const samples = new Map<string, SampleRecord[]>();
-      for (const row of sql.exec(`SELECT ${SAMPLE_COLUMNS} FROM samples ORDER BY id`)) {
-        const key = row.key;
-        if (typeof key !== "string") {
-          throw new Error("The stored key is not text.");
-        }
-        let list = samples.get(key);
-        if (list === undefined) {
-          list = [];
-          samples.set(key, list);
-        }
-        list.push(toSample(row));
-      }
-      return sql.exec(`SELECT ${MILESTONE_COLUMNS} FROM milestones`).map((row) => {
+    // Each milestone's samples are found by its key as read back, as 1.0 finds them (see the top of this file).
+    return sql.transaction(() =>
+      sql.exec(`SELECT ${MILESTONE_COLUMNS} FROM milestones`).map((row) => {
         const { key, record } = toMilestone(row);
-        return { record, samples: samples.get(key) ?? [] };
-      });
-    });
+        const samples = sql.exec(`SELECT ${SAMPLE_COLUMNS} FROM samples WHERE key = ? ORDER BY id`, key).map(toSample);
+        return { record, samples };
+      }),
+    );
   }
 
   /** Deletes the samples received more than 14 days before `now` (api.md 10). Returns how many. */

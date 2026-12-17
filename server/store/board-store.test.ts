@@ -7,7 +7,7 @@ import type { TrackedMilestone } from "../records.ts";
 import type { Sql, SqlValue } from "./api.ts";
 import { BoardStore } from "./api.ts";
 import { DUPLICATE_SECONDS, RETENTION_SECONDS } from "./board-store.ts";
-import { nodeSql } from "./sql-node.test-support.ts";
+import { durableBytes, nodeSql } from "./sql-node.test-support.ts";
 
 const T0 = 1_794_573_043.25;
 
@@ -93,21 +93,95 @@ describe("api.md 4.3: which milestone a report belongs to", () => {
     assert.equal(store.read().length, 2);
   });
 
-  test("A name is stored exactly, a lone surrogate, a character beyond U+FFFF and a slash included", () => {
+  test("Every name without a lone surrogate is stored exactly", () => {
     const { store } = fresh();
-    const names = ["x\uD800y", "x�y", "\uDC00", "🏊 swim", "a/b", "M  12"];
+    const names = ["x\uFFFDy", "🏊 swim", "a/b", "M\u00A0 12", "\u{10FFFF}"];
     for (const project of names) {
       const outcome = store.report(report({ project, needs_me: `Look at ${project}` }), T0);
       assert.ok(outcome.kind === "stored" && outcome.added, project);
       assert.equal(outcome.project, project);
     }
-    const stored = store.read().map((tracked) => [tracked.record.project, tracked.record.needs_me]);
     assert.deepEqual(
-      stored.sort(),
+      store
+        .read()
+        .map((tracked) => [tracked.record.project, tracked.record.needs_me])
+        .sort(),
       names.map((name) => [name, `Look at ${name}`]).sort(),
     );
-    const stop = store.stop({ project: "X\uD800Y", milestone: "m12" });
-    assert.deepEqual(stop, { kind: "stopped", project: "x\uD800y", milestone: "M12" });
+  });
+});
+
+// A lone surrogate in a name: 1.0's behavior, as its local service showed it on 2026-12-17 (board-store.ts, at the
+// top). S is a name with one, and T the same name with three U+FFFD in its place, which is how S reads back.
+describe("A lone surrogate in a name, as 1.0 does it", () => {
+  const S = "p x\uD800y";
+  const T = "p x\uFFFD\uFFFD\uFFFDy";
+
+  test("The report's response echoes the name as sent; the board reads it back with three U+FFFD", () => {
+    const { store } = fresh();
+    const outcome = store.report(report({ project: S, needs_me: "Ask \uDC00 now" }), T0);
+    assert.ok(outcome.kind === "stored" && outcome.added);
+    assert.equal(outcome.project, S);
+    const { record } = only(store);
+    assert.equal(record.project, T);
+    assert.equal(record.needs_me, "Ask \uFFFD\uFFFD\uFFFD now");
+  });
+
+  test("It is its own milestone, apart from U+FFFD and from T, and still matched ASCII case-insensitively", () => {
+    const { store } = fresh();
+    store.report(report({ project: S }), T0);
+    const one = store.report(report({ project: "p x\uFFFDy" }), T0);
+    const three = store.report(report({ project: T }), T0);
+    const upper = store.report(report({ project: "P X\uD800Y", active_hours: 3 }), T0 + 1);
+    assert.ok(one.kind === "stored" && one.added);
+    assert.ok(three.kind === "stored" && three.added);
+    assert.ok(upper.kind === "stored" && !upper.added && upper.project === "P X\uD800Y");
+    assert.equal(store.read().length, 3);
+  });
+
+  test("Its samples are stored, and a duplicate is found among them", () => {
+    const { store } = fresh();
+    store.report(report({ project: S }), T0);
+    const again = store.report(report({ project: S }), T0 + 1);
+    assert.ok(again.kind === "stored" && again.sample === "duplicate");
+  });
+
+  test("The board reads T's samples for it: none while T is not tracked", () => {
+    const { store } = fresh();
+    store.report(report({ project: S, active_hours: 1 }), T0);
+    store.report(report({ project: S, active_hours: 2 }), T0 + 100);
+    assert.deepEqual(only(store).samples, []);
+    store.report(report({ project: T, active_hours: 3 }), T0 + 200);
+    const board = store.read();
+    assert.equal(board.length, 2);
+    for (const tracked of board) {
+      assert.deepEqual(
+        tracked.samples.map((sample) => sample.active_hours),
+        [3],
+      );
+    }
+  });
+
+  test("A stop removes its own samples, not T's, and echoes the name as read back", () => {
+    const { store } = fresh();
+    store.report(report({ project: T, active_hours: 3 }), T0);
+    store.report(report({ project: S }), T0);
+    assert.deepEqual(store.stop({ project: S, milestone: "M12" }), { kind: "stopped", project: T, milestone: "M12" });
+    assert.deepEqual(
+      only(store).samples.map((sample) => sample.active_hours),
+      [3],
+    );
+    const again = store.report(report({ project: S }), T0 + 1);
+    assert.ok(again.kind === "stored" && again.added && again.sample === "stored", "No sample of S was left");
+  });
+
+  test("The node adapter writes text as a Durable Object does", () => {
+    const hex = (text: string) => Buffer.from(durableBytes(text)).toString("hex");
+    assert.equal(hex("x\uD800y"), "78eda08079");
+    assert.equal(hex("\uDC00"), "edb080");
+    assert.equal(hex("x\uFFFDy"), "78efbfbd79");
+    assert.equal(hex("🏊"), "f09f8f8a");
+    assert.equal(hex("a\u0000b"), "610062");
   });
 });
 

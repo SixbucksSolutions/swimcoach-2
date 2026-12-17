@@ -19,7 +19,7 @@ const T0 = 1_794_573_043.25;
 
 const REPORT: Report = {
   agent: "codex",
-  project: "FGA \uD800",
+  project: "FGA",
   milestone: "M12",
   active_hours: 2.5,
   cap_hours: 8,
@@ -70,7 +70,7 @@ describe("The store in a Durable Object declared through exports, with no migrat
     const proof = running();
     assert.deepEqual(await call(proof, { method: "report", report: REPORT, at: T0 }), {
       kind: "stored",
-      project: "FGA \uD800",
+      project: "FGA",
       milestone: "M12",
       received_at: T0,
       added: true,
@@ -78,7 +78,7 @@ describe("The store in a Durable Object declared through exports, with no migrat
     });
     const again = (await call(proof, {
       method: "report",
-      report: { ...REPORT, project: "fga \uD800" },
+      report: { ...REPORT, project: "fga" },
       at: T0 + 30,
     })) as { readonly sample: string; readonly added: boolean };
     assert.equal(again.sample, "duplicate");
@@ -87,9 +87,9 @@ describe("The store in a Durable Object declared through exports, with no migrat
       kind: "clock_went_backward",
     });
     await call(proof, { method: "report", report: { ...REPORT, milestone: "Gone" }, at: T0 });
-    assert.deepEqual(await call(proof, { method: "stop", request: { project: "FGA \uD800", milestone: "GONE" } }), {
+    assert.deepEqual(await call(proof, { method: "stop", request: { project: "FGA", milestone: "GONE" } }), {
       kind: "stopped",
-      project: "FGA \uD800",
+      project: "FGA",
       milestone: "Gone",
     });
     assert.deepEqual(await call(proof, { method: "stop", request: { project: "FGA", milestone: "Gone" } }), {
@@ -101,12 +101,69 @@ describe("The store in a Durable Object declared through exports, with no migrat
     const board = (await call(proof, { method: "read" })) as TrackedMilestone[];
     assert.equal(board.length, 1);
     const [tracked] = board;
-    assert.equal(tracked?.record.project, "FGA \uD800");
+    assert.equal(tracked?.record.project, "FGA");
     assert.equal(tracked?.record.needs_me, "Approve the demo");
     assert.equal(tracked?.record.first_report_at, T0);
     assert.deepEqual(tracked?.samples, [
       { at: T0 + 15 * 86_400, active_hours: 3, finished: 3, total: 8, needs_terry: 1 },
     ]);
+  });
+
+  test("A lone surrogate in a name, as 1.0 does it", async () => {
+    const proof = running();
+    const surrogate = "p x\uD800y";
+    const threeFffd = "p x\uFFFD\uFFFD\uFFFDy";
+    const sent = (await call(proof, {
+      method: "report",
+      report: { ...REPORT, project: surrogate, milestone: "Z1", needs_me: "Ask \uDC00 now" },
+      at: T0,
+    })) as { readonly project: string; readonly added: boolean };
+    assert.equal(sent.project, surrogate, "The response echoes the name as sent");
+    assert.equal(sent.added, true);
+    const duplicate = (await call(proof, {
+      method: "report",
+      report: { ...REPORT, project: "P X\uD800Y", milestone: "z1", needs_me: "Ask \uDC00 now" },
+      at: T0 + 1,
+    })) as { readonly sample: string; readonly added: boolean };
+    assert.equal(duplicate.added, false);
+    assert.equal(duplicate.sample, "duplicate");
+
+    const named = (board: TrackedMilestone[]) =>
+      board.filter((tracked) => tracked.record.milestone.toLowerCase() === "z1");
+    const alone = named((await call(proof, { method: "read" })) as TrackedMilestone[]);
+    assert.equal(alone.length, 1);
+    assert.equal(alone[0]?.record.project, "P X\uFFFD\uFFFD\uFFFDY", "Read back with three U+FFFD");
+    assert.equal(alone[0]?.record.needs_me, "Ask \uFFFD\uFFFD\uFFFD now");
+    assert.deepEqual(alone[0]?.samples, [], "Its samples are found by its key as read back: none");
+
+    await call(proof, { method: "report", report: { ...REPORT, project: threeFffd, milestone: "Z1", active_hours: 7 }, at: T0 });
+    const both = named((await call(proof, { method: "read" })) as TrackedMilestone[]);
+    assert.equal(both.length, 2, "The two names are two milestones");
+    for (const tracked of both) {
+      assert.deepEqual(
+        tracked.samples.map((sample) => sample.active_hours),
+        [7],
+      );
+    }
+
+    assert.deepEqual(await call(proof, { method: "stop", request: { project: surrogate, milestone: "Z1" } }), {
+      kind: "stopped",
+      project: "P X\uFFFD\uFFFD\uFFFDY",
+      milestone: "z1",
+    });
+    const left = named((await call(proof, { method: "read" })) as TrackedMilestone[]);
+    assert.deepEqual(
+      left.map((tracked) => [tracked.record.project, tracked.samples.length]),
+      [[threeFffd, 1]],
+    );
+    const again = (await call(proof, {
+      method: "report",
+      report: { ...REPORT, project: surrogate, milestone: "Z1" },
+      at: T0 + 2,
+    })) as { readonly sample: string; readonly added: boolean };
+    assert.ok(again.added && again.sample === "stored", "The stop took the surrogate milestone's own samples");
+    await call(proof, { method: "stop", request: { project: surrogate, milestone: "Z1" } });
+    await call(proof, { method: "stop", request: { project: threeFffd, milestone: "Z1" } });
   });
 
   test("The adapter's transaction is all or nothing", async () => {
