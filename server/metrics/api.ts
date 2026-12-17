@@ -1,0 +1,24 @@
+// server/metrics/api.ts — face.
+import type { Metrics, StateBody, Thresholds } from "../../shared/contract.ts";
+import type { TrackedMilestone } from "../records.ts";
+import { metricsOf } from "./math.ts";
+import { stateOf } from "./state.ts";
+
+export const THRESHOLDS: Thresholds = {
+  stale_minutes: 25,
+  stall_minutes: 45,
+  trend_minutes: 60,
+  min_history_minutes: 45,
+  min_block_used: 0.15,
+  min_stories_for_rtr: 3,
+};
+
+/** api.md 6.3 for one milestone. */
+export function computeMetrics(tracked: TrackedMilestone, thresholds: Thresholds): Metrics {
+  return metricsOf(tracked, thresholds);
+}
+
+/** The whole GET state body at `now` (api.md 6), milestones in the order of api.md 6.9. */
+export function buildState(board: readonly TrackedMilestone[], now: number): StateBody {
+  return stateOf(board, now, THRESHOLDS);
+}
