@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../dist/tsc/server.tsbuildinfo",
+    "types": ["@cloudflare/workers-types"]
+  },
+  "files": [],
+  "include": ["**/*.ts", "../shared/**/*.ts"],
+  "exclude": ["**/*.test.ts", "../shared/**/*.test.ts"]
+}

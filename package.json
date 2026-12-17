@@ -1,0 +1,32 @@
+{
+  "name": "swimcoach",
+  "version": "2.0.0-dev",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "bin": {
+    "swimcoach": "bin/swimcoach"
+  },
+  "scripts": {
+    "check": "tsc -b && node --test \"shared/**/*.test.ts\" \"server/**/*.test.ts\" \"command/**/*.test.ts\" \"page/**/*.test.ts\" \"tools/**/*.test.ts\" && node tools/design-map/check.ts && npm run selftest --prefix acceptance",
+    "build": "node tools/build-page.ts",
+    "acceptance:api": "node tools/local-service/run.ts --test-clock -- node acceptance/api/run.ts --suite full && node tools/local-service/run.ts -- node acceptance/api/run.ts --suite clock-free",
+    "acceptance:cli": "node tools/local-service/run.ts -- node acceptance/cli/run.ts --command node --command command/main.ts",
+    "acceptance:ui": "npm run build && node acceptance/ui/run.ts --local dist/page",
+    "acceptance:live": "npm run build && node tools/local-service/run.ts -- node acceptance/live/run.ts --command node --command command/main.ts"
+  },
+  "dependencies": {
+    "commander": "15.1.0",
+    "jose": "6.3.1",
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261216.1",
+    "@types/node": "26.6.12",
+    "ajv": "8.20.0",
+    "typescript": "7.1.2",
+    "wrangler": "4.176.0"
+  }
+}

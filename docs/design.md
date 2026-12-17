@@ -989,7 +989,8 @@ tools/carry-over/       the carry-over                                          
 tools/build-page.ts     the page's build                                           frame
 tools/design-map/       the check of section 6's map                               this card
 contract/ acceptance/ design/ docs/ third_party/ baseline/ ci/                     T01-S01, copied or its own
-package.json, tsconfig.json, wrangler.jsonc                                        see 4.2
+package.json, package-lock.json, wrangler.jsonc                                    see 4.2
+tsconfig.json, tsconfig.base.json, <area>/tsconfig.json, <area>/tsconfig.test.json see 4.2
 dist/                   built, never committed
 ```
 
@@ -999,25 +1000,35 @@ dist/                   built, never committed
 
 ### 4.2 The toolchain files
 
-**These MUST be on `main` before turn 2 starts**, so that no two cards of turn 2 edit them. Whether T01-S01 or the
-architect puts them there is the architect's call; this section is what they hold. A turn 2 card that needs another
-dependency asks the architect.
+**These are in the repository with this design, and MUST be on `main` before turn 2 starts**, so that no two cards of
+turn 2 edit them. A turn 2 card that needs another dependency or setting asks the architect.
 
-- **`package.json`**, one for the repository: `"type": "module"`, `engines.node` 26, the version `2.0.0-dev`. Runtime
-  dependencies, each pinned to its exact latest version on the day the file is made: `commander`, `jose`, `preact`.
-  Development dependencies, pinned the same way: `typescript` (7), `wrangler`, `@cloudflare/workers-types`,
-  `@types/node`, `ajv`.
+- **`package.json`**, one for the repository: `"type": "module"`, `engines.node` 26, the version `2.0.0-dev`, and no
+  `bin`: the command is run by its path (`README.md` of 1.0). Each dependency is pinned to its exact latest version on
+  the day the file was made, 2026-12-17, and `package-lock.json` holds the rest. Runtime: `commander` 15.1.0, `jose`
+  6.3.1, `preact` 11.3.0. Development: `typescript` 7.1.2, `wrangler` 4.176.0, `@cloudflare/workers-types`
+  5.20261216.1, `@types/node` 26.6.12, `ajv` 8.20.0. The suites keep their own `acceptance/package.json`.
 - **TypeScript** checks with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
-  `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions` and `rewriteRelativeImportExtensions`:
-  Node runs every `.ts` file as it is, and `tsc` writes `.js` imports where the page needs them. One root
-  `tsconfig.json` refers to one per area, so each area has only the globals it may use: `shared/` none, `server/` the
-  Workers types, `command/` and `tools/` Node's, `page/` the DOM's with `jsx` `react-jsx` and `jsxImportSource`
-  `preact`. `tsc -b` checks them all.
-- **`wrangler.jsonc`**: one Worker named `swimcoach`, `main` `server/worker/index.ts`, the static assets in
-  `dist/page` with `run_worker_first` on, one SQLite-backed Durable Object class `Board` bound as `BOARD`, and no
-  `SWIMCOACH_TEST_CLOCK`. The migrations MUST be the ones the deployed `swimcoach` Worker already has, so that
-  deploying 2.0 asks for none (plan section 4); T01-S04 proves it on `swimcoach-test`, and the keeper reads them from
-  the deployment, not from 1.0's files.
+  `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions` and `rewriteRelativeImportExtensions`,
+  set once in `tsconfig.base.json`: Node runs every `.ts` file as it is, and `tsc` writes `.js` imports where the page
+  needs them. Each area has one project for its code, so the code has only the globals it may use: `shared/` none,
+  `server/` the Workers types, `command/` and `tools/` Node's, `page/` the DOM's with `jsx` `react-jsx` and
+  `jsxImportSource` `preact`. `server/`, `page/` and `shared/` each have a second project, `tsconfig.test.json`, that
+  adds Node's types for their tests; `command/` and `tools/` check their tests in their one project. A project that
+  imports `shared/` includes it, so `shared/` is checked in each. The root `tsconfig.json` refers to all eight, and
+  `tsc -b` checks them all; it writes nothing but its records in `dist/tsc/`. An area with no code yet passes.
+- **`wrangler.jsonc`**: one Worker named `swimcoach`, because the swap deploys 2.0 over 1.0 under its name, and an
+  environment `test` named `swimcoach-test`. `main` is `server/worker/index.ts`, the static assets are in `dist/page`
+  with `run_worker_first` on, and there is no `SWIMCOACH_TEST_CLOCK`. The Durable Object class `Board` is bound as
+  `BOARD` and MUST be declared the way the deployed 1.0 declares it, which the swap proof (T01-S04) found: through
+  `exports`, as `"Board": { "type": "durable-object", "storage": "sqlite" }`, at the top level and again in
+  `env.test`, and with no `migrations` array. Cloudflare never lets a Worker deployed with `exports` go back to
+  migrations, and reconciles a deploy without the entry against an empty config. `compatibility_date` follows 1.0's
+  rule: the date of the `workerd` the pinned `wrangler` brings (`npx workerd --version`), 2026-12-16 today, and MUST
+  NOT be later.
+- **Nothing deploys from this repository before the swap.** CI MUST NOT have a deploy job before turn 8: a deploy
+  from here would replace production. The Access settings, routes and any other settings the deployed Worker has that
+  this file does not name are the keeper's to read from the deployment before the swap.
 - **Scripts**, with these names:
 
 | Script | Runs |
@@ -1037,11 +1048,12 @@ Lint and format are the repository card's choice, and every part follows them.
 
 - **The command and the tools are not built.** Node 26 runs their TypeScript as it is, with Commander from
   `node_modules`.
-- **The page is not bundled.** `tools/build-page.ts` runs `tsc -p page` to write one `.js` module for each source
-  file into `dist/page/js/`, copies `page/static/` and each part's style sheet into `dist/page/`, the typeface from
-  `third_party/inter/` to `dist/page/fonts/`, and Preact's own ES module files to `dist/page/js/vendor/`. `index.html`
-  holds an import map from `preact`, `preact/hooks` and `preact/jsx-runtime` to those files, and loads
-  `/js/main.js` as a module, which imports every other module at start (UX-268). Every path is on the page's own
+- **The page is not bundled.** `tools/build-page.ts` runs `tsc -p page --noEmit false --composite false
+  --declaration false --rootDir . --tsBuildInfoFile null --outDir dist/page/js` to write one `.js` module for each
+  source file into `dist/page/js/page/` and `dist/page/js/shared/`, copies `page/static/` and each part's style sheet
+  into `dist/page/`, the typeface from `third_party/inter/` to `dist/page/fonts/`, and Preact's own ES module files
+  to `dist/page/js/vendor/`. `index.html` holds an import map from `preact`, `preact/hooks` and `preact/jsx-runtime` to those files, and loads
+  `/js/page/main.js` as a module, which imports every other module at start (UX-268). Every path is on the page's own
   origin (`page-hooks.md`, "Where it is").
 - **The Worker is bundled by Wrangler**, when it runs locally and when it deploys, as every Worker is. No other
   bundler is used.

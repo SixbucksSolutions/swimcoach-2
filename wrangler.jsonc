@@ -1,0 +1,42 @@
+// The Worker's deployment settings (docs/design.md, section 4.2).
+//
+// RFC 2119 keywords; the capitals are load-bearing.
+//
+// The Durable Object class Board MUST be declared through `exports`, with SQLite storage, and this file
+// MUST NOT hold a `migrations` array. That is how the deployed 1.0 declares it (the swap proof, localswim
+// #0119), and Cloudflare never lets a Worker deployed with `exports` go back to migrations. Every
+// environment MUST repeat the entry: a deploy without it is reconciled against an empty config.
+//
+// `compatibility_date` MUST NOT be later than the date of the workerd the pinned wrangler brings
+// (`npx workerd --version`), and SHOULD be that date.
+//
+// Nothing deploys from this repository before the swap (turn 8). The name is 1.0's because the swap
+// deploys 2.0 over it.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "swimcoach",
+  "main": "server/worker/index.ts",
+  "compatibility_date": "2026-12-16",
+  "assets": {
+    "directory": "dist/page",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "BOARD", "class_name": "Board" }]
+  },
+  "exports": {
+    "Board": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "env": {
+    "test": {
+      "name": "swimcoach-test",
+      "durable_objects": {
+        "bindings": [{ "name": "BOARD", "class_name": "Board" }]
+      },
+      "exports": {
+        "Board": { "type": "durable-object", "storage": "sqlite" }
+      }
+    }
+  }
+}

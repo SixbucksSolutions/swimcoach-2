@@ -1,0 +1,13 @@
+{
+  "files": [],
+  "references": [
+    { "path": "shared" },
+    { "path": "shared/tsconfig.test.json" },
+    { "path": "server" },
+    { "path": "server/tsconfig.test.json" },
+    { "path": "command" },
+    { "path": "tools" },
+    { "path": "page" },
+    { "path": "page/tsconfig.test.json" }
+  ]
+}
