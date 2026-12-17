@@ -59,3 +59,12 @@ own license, and the full text travels with the component.
   copied from the npm package `commander` with the text unchanged. It has no dependencies.
 - **Version and changes:** 15.0.0 from npm, unmodified. The version is pinned in
   `cli/package.json`.
+
+## Preact
+
+- **Used for:** drawing swimcoach 2.0's page. Its ES module files ship to the browser, unbundled, under
+  `dist/page/js/vendor/` (2.0's `docs/design.md`, section 4.3). Not bundled into the Worker.
+- **Copyright:** Copyright (c) 2015-present Jason Miller.
+- **License:** MIT. Full text: [`third_party/preact/LICENSE`](third_party/preact/LICENSE), copied
+  from the npm package `preact` with the text unchanged. It has no dependencies.
+- **Version and changes:** 11.3.0 from npm, unmodified. The version is pinned in `package.json`.

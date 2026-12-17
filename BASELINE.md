@@ -58,11 +58,13 @@ without the architect's word, and MUST NOT change what 1.0 does.
 | 1 | [`baseline/allowed/01-api-math-as-formulas.patch`](baseline/allowed/01-api-math-as-formulas.patch) | `contract/api.md` writes the metric math as formulas, in section 6.3 and in the paragraph before section 1, instead of sending the reader to 1.0's prototype. No value changes | The prototype stays behind in 1.0's repository. The formulas are `docs/concept.md` section 4 with `api.md` 4.4 and 6.3, plus three things only 1.0's behavior said: the tickets landed lately are never below 0, the chance is 0 when the look-back used no clock, and `trend.minutes` rounds an exact half minute to the even minute. They reproduce all 39 golden fixtures. 1.0's `docs/planning/2.0-questions.md`, items 4 and 5 |
 | 2 | [`baseline/allowed/02-fixtures-readme-points-at-formulas.patch`](baseline/allowed/02-fixtures-readme-points-at-formulas.patch) | `contract/fixtures/README.md`: the places that say where a value is defined point at `api.md` 6.3's formulas, or at 6.2 for `stalled`, instead of the prototype's `trend_of()`, `progress()`, `chance_to_finish()`, `lane_sig()` and page lines. Both tables' column "Prototype source" becomes "Defined by". Wording only. The record of how the generator made the fixtures from the prototype is unchanged, because it is still true | The prototype stays behind, so a pointer to it points at nothing. The architect, 2026-12-17, on pull request 1 |
 | 3 | [`baseline/allowed/03-state-schema-points-at-formulas.patch`](baseline/allowed/03-state-schema-points-at-formulas.patch) | `contract/schemas/state.schema.json`: the `description` of `trend` names `api.md` 6.3's formulas instead of the prototype's `trend_of()`. Every other byte of the schema is 1.0's | The same as 2 |
+| 4 | [`baseline/allowed/04-notices-add-preact.patch`](baseline/allowed/04-notices-add-preact.patch) | `THIRD-PARTY-NOTICES.md` gains a section for Preact, after 1.0's sections, which are unchanged. Its license is in `third_party/preact/LICENSE` | 2.0's page ships Preact to the browser, and 1.0's has no Preact. The architect, 2026-12-17, on pull request 3 |
 
 ```text allowed-differences
 baseline/allowed/01-api-math-as-formulas.patch
 baseline/allowed/02-fixtures-readme-points-at-formulas.patch
 baseline/allowed/03-state-schema-points-at-formulas.patch
+baseline/allowed/04-notices-add-preact.patch
 ```
 
 ## 1.0's source, which MUST NOT be here
