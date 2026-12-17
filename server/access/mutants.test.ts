@@ -63,6 +63,11 @@ const MUTANTS: readonly Mutant[] = [
     replace: "String(audience).includes(String(aud)) ||",
   },
   {
+    rule: "aud: an array member that holds the tag anywhere",
+    find: "audience.includes(aud)",
+    replace: "audience.some((member) => String(member).includes(String(aud)))",
+  },
+  {
     rule: "exp: MAY be missing",
     find: 'if (typeof exp !== "number" || !Number.isFinite(exp)) {',
     replace: "if (false) {",
@@ -135,6 +140,21 @@ const MUTANTS: readonly Mutant[] = [
     rule: "The keys: fetched again for any failure",
     find: "if (!(error instanceof errors.JWKSNoMatchingKey) || fetched) {",
     replace: "if (fetched) {",
+  },
+  {
+    rule: "The keys: fetched again for a new key in the check that just fetched them, the mark not set",
+    find: "      fetched = true;\n",
+    replace: "",
+  },
+  {
+    rule: "The keys: fetched again for a new key in the check that just fetched them, the mark not read",
+    find: "if (!(error instanceof errors.JWKSNoMatchingKey) || fetched) {",
+    replace: "if (!(error instanceof errors.JWKSNoMatchingKey)) {",
+  },
+  {
+    rule: "The keys: a status that is not 200 drops the keys held",
+    find: "if (response.status !== 200) {\n",
+    replace: "if (response.status !== 200) {\n        held = undefined;\n",
   },
   {
     rule: "The time: MAY be NaN",

@@ -278,7 +278,7 @@ describe("iss MUST be https://<team domain>", () => {
     ["empty", ""],
   ];
   for (const [name, iss] of cases) {
-    test(`Iss ${name} is refused`, async () => {
+    test(`iss ${name} is refused`, async () => {
       refused(await checkToken(await sign(login({ iss }))), /^iss is not the team's own address/u);
     });
   }
@@ -300,11 +300,13 @@ describe("aud MUST contain the AUD tag", () => {
     ["an empty array", []],
     ["the tag in capitals", AUD.toUpperCase()],
     ["the tag inside a longer string", `${AUD} ${OTHER_AUD}`],
+    ["an array holding the tag with a digit added", [`${AUD}0`]],
+    ["an array holding the tag after a space", [` ${AUD}`]],
     ["an object", { aud: AUD }],
     ["null", null],
   ];
   for (const [name, aud] of cases) {
-    test(`Aud ${name} is refused`, async () => {
+    test(`aud ${name} is refused`, async () => {
       refused(await checkToken(await sign(login({ aud }))), /^aud does not contain the AUD tag/u);
     });
   }
@@ -325,7 +327,7 @@ describe("exp MUST be present and in the future", () => {
     ["a string", String(NOW + 600)],
     ["true", true],
   ] as [string, unknown][]) {
-    test(`Exp ${name} is refused`, async () => {
+    test(`exp ${name} is refused`, async () => {
       refused(await checkToken(await sign(login({ exp }))), /^exp is missing or not a number/u);
     });
   }
@@ -373,7 +375,7 @@ describe("nbf, when present, MUST NOT be in the future", () => {
     ["null", null],
     ["a string", String(NOW - 60)],
   ] as [string, unknown][]) {
-    test(`Nbf ${name} is refused`, async () => {
+    test(`nbf ${name} is refused`, async () => {
       refused(await checkToken(await sign(login({ nbf }))), /^nbf is present and not a number/u);
     });
   }
@@ -512,8 +514,10 @@ describe("A check that cannot be made fails: the keys", () => {
   }
 
   test("An empty key set fails the check", async () => {
-    const check = createAccessCheck(SETTINGS, keyServer({ keys: [] }).fetchKeys);
+    const server = keyServer({ keys: [] });
+    const check = createAccessCheck(SETTINGS, server.fetchKeys);
     refused(await check.check(headersWith(await sign(login())), NOW), /ERR_JWKS_NO_MATCHING_KEY/u);
+    assert.deepEqual(server.calls, [CERTS], "The keys just fetched MUST NOT be fetched again in the same check");
   });
 
   test("A failed fetch is tried again on the next request", async () => {
@@ -569,15 +573,22 @@ describe("The keys are kept between requests", () => {
     assert.deepEqual(server.calls, [CERTS]);
   });
 
-  test("A failed fetch for a new key keeps the keys already held", async () => {
-    const server = keyServer();
-    const check = createAccessCheck(SETTINGS, server.fetchKeys);
-    passes(await check.check(headersWith(await sign(login())), NOW), "terry@example.com");
-    server.answerWith(() => Promise.reject(new TypeError("network down")));
-    const next = await sign(login(), { key: rotated.privateKey, header: { kid: "team-2" } });
-    refused(await check.check(headersWith(next), NOW), /keys could not be fetched/u);
-    passes(await check.check(headersWith(await sign(login())), NOW), "terry@example.com");
-  });
+  const failures: [string, () => Promise<Response>, RegExp][] = [
+    ["a fetch that rejects", () => Promise.reject(new TypeError("network down")), /keys could not be fetched/u],
+    ["status 500", async () => Response.json({ keys: [rotatedJwk] }, { status: 500 }), /status 500/u],
+  ];
+  for (const [name, answer, why] of failures) {
+    test(`A failed fetch for a new key keeps the keys already held: ${name}`, async () => {
+      const server = keyServer();
+      const check = createAccessCheck(SETTINGS, server.fetchKeys);
+      passes(await check.check(headersWith(await sign(login())), NOW), "terry@example.com");
+      server.answerWith(answer);
+      const next = await sign(login(), { key: rotated.privateKey, header: { kid: "team-2" } });
+      refused(await check.check(headersWith(next), NOW), why);
+      passes(await check.check(headersWith(await sign(login())), NOW), "terry@example.com");
+      assert.deepEqual(server.calls, [CERTS, CERTS]);
+    });
+  }
 });
 
 describe("The check never throws", () => {
