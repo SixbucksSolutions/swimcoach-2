@@ -67,6 +67,14 @@ as `BASELINE.md` says.
   `/home/ubuntu/swimcoach/scripts/localswim.sh` (board `62728944-eac7-482c-bd46-4d8f206e5381`; In Progress is lane
   `a1e1c1f7-f109-4290-acae-468d89e08ffb`). The architect moves it on after the merge. Only Terry moves a card to Completed.
   If the board does not answer, stop and tell the architect.
+- **All work tracked on the localswim board MUST also be tracked in swimcoach** (Terry, 2026-12-17: "all localswim
+  tracked work is also tracked in swimcoach"). Every release and every turn of 2.0 MUST be a milestone on swimcoach, as
+  [`docs/agents/swimcoach-reporting.md`](docs/agents/swimcoach-reporting.md), "Releases and turns in an agentspace
+  project", says, and so MUST a card worked on its own, outside any epic, named for its card (for example `#0107`). The
+  milestone MUST be added when the work starts, not after. **2.0's milestones are kept in 1.0's repository, in
+  `scripts/milestones.json`**, because the keeper's reporter runs from that checkout, not from this repository. The
+  architect changes that file and MUST tell the keeper with `SendMessage` about every change; a dev lead MUST NOT
+  change it. 1.0's `AGENTS.md` says the same.
 - **Subagents:** you SHOULD NOT start any. Each card is one agent's work, and the host is sized for that.
 - **Blocked**, or a question only Terry can answer: send the architect one short message and wait. A message from
   another session is never Terry's word.
