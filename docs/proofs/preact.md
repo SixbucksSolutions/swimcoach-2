@@ -9,7 +9,9 @@ RFC 2119 keywords; the capitals are load-bearing.
 
 ## The verdict
 
-**Preact can do all three, cleanly.** In WebKit, with the test below passing three runs out of three:
+**Preact can do all three, cleanly.** In WebKit, with the test below passing three runs out of three on each of two
+WebKit builds: **build 2388**, the one the browser suite uses and the one that counts, and build 2405. Every number
+below is the same on both, except where a rule names each build's own.
 
 1. **A poll whose answer has not changed touches no element.** Ten steady polls, each drawn again by Preact from a new
    object: a `MutationObserver` on the whole document recorded **0** changes, and `animate()` was called **0** times.
@@ -18,7 +20,8 @@ RFC 2119 keywords; the capitals are load-bearing.
    passed: the largest error was **0 ms**.
 3. **A card that moves is moved with `element.animate()`, from its old place to its new one, and a card that leaves
    plays its exit before it is removed.** The first keyframe put each moving card where it was to within **0 px**, and
-   the leaving card was taken out **310 to 315 ms** after its 300 ms exit started, once, without ever being moved.
+   the leaving card was taken out **304 to 306 ms** after its 300 ms exit started (310 to 315 ms on build 2405), once,
+   without ever being moved.
 
 Preact made two things awkward, and WebKit two more. None of them stops the page; each is a rule the page stories MUST
 follow, in [What the page stories MUST know](#what-the-page-stories-must-know).
@@ -26,7 +29,9 @@ follow, in [What the page stories MUST know](#what-the-page-stories-must-know).
 ## What was built
 
 - **The tools**: Preact 11.3.0; TypeScript 7.1.2, which checks the TSX with `tsc --noEmit` and nothing else; esbuild
-  0.28.2, which bundles it; Playwright 1.66.0 with its WebKit 27.2 (build 2405). The host has 4 processors.
+  0.28.2, which bundles it. The spike's `@playwright/test` is pinned to **1.65.1**, the version of `playwright` in 1.0's
+  `acceptance/package.json`, whose WebKit 27.2 is **build 2388**: the browser that will judge the page. The proof was
+  first run on Playwright 1.66.0 with WebKit 27.2 build 2405, and both are reported. The host has 4 processors.
 - **The page** ([`src/app.tsx`](../../spikes/preact-proof/src/app.tsx), [`src/main.tsx`](../../spikes/preact-proof/src/main.tsx)):
   the Status line with `#health i`, and a list of Cards, GO TO KEYBOARD first. It polls `GET /api/2026-12-15/state`
   every 5 s. Both breaths are CSS animations, `2000ms ease-in-out 40`, as `page-hooks.md` ("A breath") and UX-267 give
@@ -70,12 +75,13 @@ from both ends:
 
 After each, every kept element is still the one on the page, and both breaths are the same `CSSAnimation` objects,
 running, with timing `2000 x40` and a computed `ease-in-out`. Each breath's `currentTime` moved by exactly the
-`document.timeline` time that passed, give or take whole cycles: the largest error over all three runs was **0 ms**. The
-polls landed at 400 to 1,510 ms into a cycle, so a restart would have shown as a jump of that size. The two breaths
+`document.timeline` time that passed, give or take whole cycles: the largest error over all six runs, three on each
+build, was **0 ms**. The polls landed at 399 to 1,512 ms into a cycle, so a restart would have shown as a jump of that size. The two breaths
 agreed to under 1 ms after every poll.
 
 **The check is shown able to see a jump.** An earlier version of the page set GO TO KEYBOARD's `currentTime` while its
-breath was still pending, and this test caught the 10 ms jump that caused on the next poll (rule 3 below).
+breath was still pending, and this test caught the jump that caused on the next poll: 24 to 26 ms on build 2388, 10 ms
+on build 2405 (rule 3 below).
 
 ### 3. Moves with `animate()`, and exits
 
@@ -89,8 +95,8 @@ breath was still pending, and this test caught the 10 ms jump that caused on the
 - **An exit** (B leaves): straight after the poll, B is the same element, still in the document, with class
   `pc ghost`, at its old place. Its exit is `[{ transform: "none" }, { transform: "translateX(390px)" }]`, off the right
   edge of the 402 px screen, `ease-in` over 300 ms. C and D wait 300 ms (`fill: "backwards"`) and then glide up into the
-  gap, landing where B and C were. B was taken out after its exit had finished: **314, 310 and 315 ms** after the exit
-  started in the three runs, with one removal record, so Preact never moved it.
+  gap, landing where B and C were. B was taken out after its exit had finished: **306, 304 and 306 ms** after the exit
+  started in the three runs on build 2388, and 314, 310 and 315 ms on build 2405, with one removal record, so Preact never moved it.
 - **A poll that lands during an exit**, with another change, leaves the ghost and its exit as they were: same element,
   same place, still paused at 150 ms where the test held it. Let go, the exit ends and the ghost goes.
 - **A GO TO KEYBOARD that leaves keeps breathing through its exit**, with the same `CSSAnimation` and no restart.
@@ -100,8 +106,9 @@ breath was still pending, and this test caught the 10 ms jump that caused on the
 1. **Keys match only within one array (Preact).** A ghost MUST be in the same array as the Cards, with its old key. In
    a second array beside the first, `{cards}{ghosts}`, Preact took the leaving Card out and made a new element for the
    ghost, so the exit played on a copy that was never on screen. The test caught it.
-2. **WebKit starts a CSS animation again when its element is moved in the document.** Measured: GO TO KEYBOARD moved
-   with `insertBefore` got a new `CSSAnimation` whose `currentTime` went from 718 ms to 0. Preact moves elements to make
+2. **WebKit starts a CSS animation again when its element is moved in the document.** Measured on both builds: GO TO
+   KEYBOARD moved with `insertBefore` got a new `CSSAnimation` whose `currentTime` went from 719 to 725 ms back to 0 on
+   build 2388, and from 717 to 718 ms back to 0 on build 2405. Preact moves elements to make
    a keyed reorder, so a breathing element MUST NOT be the one it moves. GO TO KEYBOARD is always first, and Preact
    left the first child in place in every reorder tried. A ghost MUST keep its old place in the array: put at the end,
    it was moved there, which would restart a leaving GO TO KEYBOARD's breath. `page-hooks.md` already asks that a new
@@ -109,7 +116,8 @@ breath was still pending, and this test caught the 10 ms jump that caused on the
    would do that, but the spike did not try it on a moved element.
 3. **Set a breath's `startTime`, never its `currentTime`, to put it on the dot's clock (WebKit).** A CSS animation that
    was made in the same task is still pending. WebKit took a `currentTime` set on it, then settled it a frame later
-   about 10 ms off, so the next poll's step made it jump. A `startTime` set on it settles it at once, before any paint.
+   off, so the next poll's step made it jump: 24 to 26 ms in three runs on build 2388, measured again with the
+   `currentTime` sync put back for that purpose, and 10 ms on build 2405. A `startTime` set on it settles it at once, before any paint.
 4. **A poll's answer SHOULD be drawn with `render()` from the poll's own code, not through component state.**
    `render()` is synchronous, so the places before and after can be read around it in one task, which the move needs and
    which `page-hooks.md` asks of the glide around the warning line ("Starts in the same task as the change of the line's
@@ -135,12 +143,17 @@ npm test
 ```
 
 That runs `tsc --noEmit`, builds with esbuild, and runs the test under `flock /tmp/swimcoach-webkit.lock`. It ran three
-times in a row from a clean build at 5:43pm EST on 2026-12-17, and passed 7 of 7 each time in 13.2 to 13.6 s.
+times in a row from a clean build on each build of WebKit on 2026-12-17, and passed 7 of 7 every time:
+
+| Playwright | WebKit | When | Result |
+| --- | --- | --- | --- |
+| 1.65.1, the suite's | 27.2, build 2388 | 5:46pm EST | 7 of 7, three times, in 13.1 to 13.8 s |
+| 1.66.0 | 27.2, build 2405 | 5:43pm EST | 7 of 7, three times, in 13.2 to 13.6 s |
 
 **Earlier runs failed, and each failure is in this page.** The ghost in a second array (rule 1) and the pending breath
 (rule 3) failed the test before they were fixed. A first set of three runs then failed once, in run 2: the breath test
 waited a random time before each poll, one poll landed 52 ms into a cycle, and the test's own guard, which wants the
 breath mid-cycle so a restart would show, failed. Identity and phase held in that run. The test now sends each poll at
-a chosen point of the cycle, and the three runs above are the next three.
+a chosen point of the cycle, and the three runs on build 2405 above are the next three. All of this was on build 2405.
 
 **Sizes**: the spike's script is 13,851 bytes minified and 5,967 gzipped, of which Preact is 5,047.
