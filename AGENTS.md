@@ -98,7 +98,8 @@ A pull request whose `check` fails MUST NOT merge. A branch is deleted when its 
   2026-12-17, 2.0's plan, section 6), so browser runs take turns in host-wide slots. There is 1 slot unless
   `SWIMCOACH_WEBKIT_SLOTS` or `~/.config/swimcoach/webkit-slots` says otherwise, and only the architect changes that
   file. Its first slot is the lock `/tmp/swimcoach-webkit.lock`, which a plain `flock /tmp/swimcoach-webkit.lock
-  <command>` also takes. CI runs the whole suite.
+  <command>` also takes. **A dev lead runs only the browser cases of its own card on this host.** CI does not run the
+  browser suite yet, because 2.0 has no page yet; it will run the whole browser suite once 2.0 has one.
 - **The disk:** if `df -h /` passes 80%, stop and tell the architect.
 - **AWS, Cloudflare and their credentials stay with the keeper on Terry's laptop.** Nothing on this host deploys. A card
   that needs a deploy writes down exactly what to run, and the architect asks the keeper.
