@@ -241,6 +241,7 @@ try {
   Get-Content (Join-Path $Rec '4-swap-proof.json')
   & $Probe -Path '/healthz' -Out (Join-Path $Rec '4-healthz.json')
 } finally {
+  $liveNow = $null
   # Step 5: the rollback, unless 1.0's version is still the live one.
   $liveNow = ((& $Wr deployments status --name swimcoach-test --json 2>$null | Out-String) | ConvertFrom-Json).versions[0].version_id
   "Live before the rollback: ${liveNow}"
