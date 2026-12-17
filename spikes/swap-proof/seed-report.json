@@ -1,0 +1,14 @@
+{
+  "agent": "claude",
+  "project": "SWAP PROOF 0119",
+  "milestone": "S04",
+  "active_hours": 0.5,
+  "cap_hours": 4,
+  "lanes": {
+    "ready_for_work": 2,
+    "in_progress": 1,
+    "needs_terry": 0,
+    "ready_for_review": 1,
+    "completed": 1
+  }
+}

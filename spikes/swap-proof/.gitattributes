@@ -1,0 +1,3 @@
+# The keeper compares response bytes with expected-state.json by SHA-256, so no file here
+# may be converted to CRLF on checkout.
+* text eol=lf
