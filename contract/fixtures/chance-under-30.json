@@ -1,0 +1,37 @@
+{
+  "name": "chance-under-30",
+  "description": "The chance on time is just under 30%: running late.",
+  "cap_hours": 4.0,
+  "samples": [
+    {"at_hours": 0.0, "active_hours": 0.17, "lanes": {"ready_for_work": 5, "in_progress": 1, "needs_terry": 0, "ready_for_review": 0, "completed": 0}},
+    {"at_hours": 0.1667, "active_hours": 0.33, "lanes": {"ready_for_work": 5, "in_progress": 1, "needs_terry": 0, "ready_for_review": 0, "completed": 0}},
+    {"at_hours": 0.3333, "active_hours": 0.5, "lanes": {"ready_for_work": 5, "in_progress": 1, "needs_terry": 0, "ready_for_review": 0, "completed": 0}},
+    {"at_hours": 0.5, "active_hours": 0.67, "lanes": {"ready_for_work": 5, "in_progress": 1, "needs_terry": 0, "ready_for_review": 0, "completed": 0}},
+    {"at_hours": 0.6667, "active_hours": 0.83, "lanes": {"ready_for_work": 4, "in_progress": 1, "needs_terry": 0, "ready_for_review": 1, "completed": 0}},
+    {"at_hours": 0.8333, "active_hours": 1.0, "lanes": {"ready_for_work": 4, "in_progress": 1, "needs_terry": 0, "ready_for_review": 1, "completed": 0}},
+    {"at_hours": 1.0, "active_hours": 1.17, "lanes": {"ready_for_work": 4, "in_progress": 1, "needs_terry": 0, "ready_for_review": 1, "completed": 0}},
+    {"at_hours": 1.1667, "active_hours": 1.33, "lanes": {"ready_for_work": 4, "in_progress": 1, "needs_terry": 0, "ready_for_review": 1, "completed": 0}},
+    {"at_hours": 1.3333, "active_hours": 1.5, "lanes": {"ready_for_work": 4, "in_progress": 1, "needs_terry": 0, "ready_for_review": 1, "completed": 0}},
+    {"at_hours": 1.5, "active_hours": 1.67, "lanes": {"ready_for_work": 3, "in_progress": 1, "needs_terry": 0, "ready_for_review": 2, "completed": 0}},
+    {"at_hours": 1.6667, "active_hours": 1.83, "lanes": {"ready_for_work": 3, "in_progress": 1, "needs_terry": 0, "ready_for_review": 2, "completed": 0}},
+    {"at_hours": 1.8333, "active_hours": 2.0, "lanes": {"ready_for_work": 3, "in_progress": 1, "needs_terry": 0, "ready_for_review": 2, "completed": 0}},
+    {"at_hours": 2.0, "active_hours": 2.17, "lanes": {"ready_for_work": 3, "in_progress": 1, "needs_terry": 0, "ready_for_review": 2, "completed": 0}}
+  ],
+  "expected": {
+    "rtr": 0.6144393241167435,
+    "trend_bin": "flat",
+    "projection_hours": 6.170000000000001,
+    "chance_on_time": 0.29728706736457666,
+    "call": "running_late",
+    "too_early": false,
+    "work": 0.3333333333333333,
+    "clock": 0.5425,
+    "finished": 2,
+    "total": 6,
+    "trend": {"delta": 0.0446387543161737, "minutes": 60, "pace": 0.6666666666666666, "proj": 0.6383333333333333, "finish": 1.5425000000000002, "recent_done": 1, "to_go": 4},
+    "stalled": false,
+    "mode": "ratio",
+    "color": "yellow",
+    "reason": "running_late"
+  }
+}

@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The clean room's check looks for 1.0's commits in the whole history.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: acceptance/package-lock.json
+      - name: The suites' own selftest
+        run: |
+          npm ci --prefix acceptance
+          npm run selftest --prefix acceptance
+      - name: The comparison with 1.0 at the baseline, and the clean room's check
+        run: ci/check-baseline.sh
+      - name: The browser slot lock's own test
+        run: dev/webkit-slot.test.sh
