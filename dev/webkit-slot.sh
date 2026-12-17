@@ -11,6 +11,10 @@
 # Slot 1's lock is /tmp/swimcoach-webkit.lock, the lock 2.0's dev leads used with flock before this script, so the two
 # keep each other out. Slot n's is /tmp/swimcoach-webkit.lock.n. SWIMCOACH_WEBKIT_LOCK changes that prefix.
 # The command's exit status is this script's.
+#
+# The command does not inherit the lock, so a process it leaves behind cannot hold a slot forever. The other side of
+# that: killing only this script, as kill -9 does, frees the slot at once while the browser may keep running. Stop a
+# run with Ctrl+C, or by its process group (kill -- -<pgid>), so the browser stops with it.
 set -euo pipefail
 
 if [[ $# -eq 0 ]]; then

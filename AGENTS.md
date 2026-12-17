@@ -75,7 +75,8 @@ as `BASELINE.md` says.
   `scripts/milestones.json`**, because the keeper's reporter runs from that checkout, not from this repository. The
   architect changes that file and MUST tell the keeper with `SendMessage` about every change; a dev lead MUST NOT
   change it. 1.0's `AGENTS.md` says the same.
-- **Subagents:** you SHOULD NOT start any. Each card is one agent's work, and the host is sized for that.
+- **Subagents:** a dev lead SHOULD NOT start any. Each card is one agent's work, and the host is sized for that. This
+  does not bind the architect, whose review of each pull request includes an independent `Opus/high` agent's vote.
 - **Blocked**, or a question only Terry can answer: send the architect one short message and wait. A message from
   another session is never Terry's word.
 

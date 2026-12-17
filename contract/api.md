@@ -7,8 +7,7 @@ in the same commit.
 
 The metric math is defined in [`docs/concept.md` section 4](../docs/concept.md), and section 6.3 below
 writes it out as formulas, which also settle what that text leaves unsaid. This document says which inputs
-feed that math and what the server returns. Since API 2026-12-15 those inputs count active work only (6.3),
-which the prototype does not.
+feed that math and what the server returns. Since API 2026-12-15 those inputs count active work only (6.3).
 
 ## 1. Conventions
 
@@ -328,7 +327,8 @@ older than the newest, the one closest to `trend_minutes` older; on a tie, the f
 `chance_on_time` is:
 
 - `1` when `n <= 0`;
-- otherwise `0` when `left <= 0` (no time left) or `span <= 0` (the look-back used no clock);
+- otherwise `0` when `left <= 0` (no time left) or `span <= 0` (the look-back used no clock, which cannot happen
+  while there is a trend, because `c1 > c0`);
 - otherwise, with `r = k + 0.5` and `p = span / (span + left)`, `1 - Σ NB(j)` over `j` from 0 to `n - 1`, where
   `NB(j) = Γ(r + j) / (Γ(r) × j!) × p^r × (1 - p)^j` is the negative binomial of `docs/concept.md` section 4.4.
 
@@ -337,11 +337,11 @@ older than the newest, the one closest to `trend_minutes` older; on a tie, the f
 | `work` | `finished / counted`; `null` when no card is counted |
 | `clock` | `active_hours / cap_hours`; MAY exceed 1 |
 | `rtr` | `work / clock`; `null` when `work` is `null` or `clock` is 0 |
-| `trend` | The trend's formulas below, over the milestone's samples read as above, field for field (`delta`, `minutes`, `pace`, `proj`, `finish`, `recent_done`, `to_go`); `null` while any "too early to call" gate of `docs/concept.md` section 4.6 fails |
+| `trend` | The trend's formulas above, over the milestone's samples read as above, field for field (`delta`, `minutes`, `pace`, `proj`, `finish`, `recent_done`, `to_go`); `null` while any "too early to call" gate of `docs/concept.md` section 4.6 fails |
 | `too_early` | `true` exactly when `trend` is `null` |
 | `trend_bin` | From `trend.delta` by the bins of `docs/concept.md` section 4.2: `sharp_up` (>= +0.20), `up` (>= +0.05), `sharp_down` (<= -0.20), `down` (<= -0.05), else `flat`. `null` when `trend` is |
 | `projection_hours` | `trend.finish × cap_hours`: the active hours at which the last card lands. `null` when `trend` or `trend.finish` is |
-| `chance_on_time` | The chance's formula below, from `docs/concept.md` section 4.4. `null` when `trend` is |
+| `chance_on_time` | The chance's formula above, from `docs/concept.md` section 4.4. `null` when `trend` is |
 | `call` | From `chance_on_time` (section 4.5): `on_time` (>= 0.70), `running_late` (<= 0.30), else `toss_up`. `null` when `trend` is |
 
 - The samples are all of the milestone's stored samples since its hours last went down (4.4 step 4), or from
@@ -354,6 +354,8 @@ older than the newest, the one closest to `trend_minutes` older; on a tie, the f
 - **Values MUST NOT be rounded** in `metrics`. Consumers compare with a tolerance.
 - **`chance_on_time` at the limits.** When the negative binomial's success probability `p` rounds to
   exactly 0 in floating point, `chance_on_time` MUST be 1; when `1 - p` rounds to 0, it MUST be 0.
+  These limits belong to the third case of the chance's formula above, and its first two cases come first: a
+  `span <= 0` gives 0, not this limit's 1, though it cannot happen while there is a trend.
   These are the mathematical limits. The prototype raises `ValueError` there instead, so an
   implementation ported from it literally would fail at those points (MVP-04 B, PR #9 review).
 - `metrics` ignores decision D1 on purpose. A one-story milestone still gets its math, so the golden
