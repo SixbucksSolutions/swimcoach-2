@@ -166,6 +166,6 @@ if [[ -n $found ]]; then
   echo "Clean room: FAILED. These commits of 1.0 are in this repository's history:$found"
   status=1
 else
-  echo "Clean room: none of 1.0's root commits and not the baseline is in this repository's history:${ones[*]/#/ }"
+  echo "Clean room: 1.0's root commit and the baseline are not in this repository's history: ${ones[*]}"
 fi
 exit $status
