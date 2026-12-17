@@ -4,8 +4,8 @@
 // deployed to the production Worker `swimcoach`, and no part of swimcoach 2.0 is built on it.
 //
 // What it shows:
-// - It exports a Durable Object class named `Board`, as 1.0 does, and is deployed with no new
-//   migration, so Cloudflare treats it as a code change to the same class.
+// - It exports a Durable Object class named `Board`, and its config repeats 1.0's live `exports`
+//   entry for it unchanged, so Cloudflare treats the deploy as a code change to the same class.
 // - It uses one object of a name 1.0 never used (OBJECT_NAME). That object MUST start empty.
 // - `GET /api/<date>/state` opens that object and answers with a fixed, recognizable empty
 //   board, marked by the `Swimcoach-Swap-Proof` header and `now` = 1111111111.

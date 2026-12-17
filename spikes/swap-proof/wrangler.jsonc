@@ -1,0 +1,20 @@
+// The swap proof's stand-in (localswim #0119). It deploys ONLY over the test Worker `swimcoach-test`.
+//
+// It declares the Durable Object class `Board` the way 1.0 does: through `exports`, SQLite storage,
+// and no `migrations` array. Cloudflare treats a deploy that repeats a live entry as making "no
+// namespace changes" (Durable Object class exports, read 2026-12-17). The entry MUST stay: a
+// Worker deployed with `exports` that deploys without one is reconciled "against an empty config".
+//
+// No assets and no vars: a deploy replaces both, and the rollback puts 1.0's back with its version.
+{
+  "name": "swimcoach-test",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-10",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "BOARD", "class_name": "Board" }]
+  },
+  "exports": {
+    "Board": { "type": "durable-object", "storage": "sqlite" }
+  }
+}

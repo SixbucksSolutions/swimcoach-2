@@ -16,7 +16,7 @@ config() { # $1 = main file
   cat > "$scratch/wrangler-$(basename "$1" .js).jsonc" <<JSON
 { "name": "swimcoach-test", "main": "$1", "compatibility_date": "2026-12-01",
   "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }] }
+  "exports": { "Board": { "type": "durable-object", "storage": "sqlite" } } }
 JSON
   echo "$scratch/wrangler-$(basename "$1" .js).jsonc"
 }
