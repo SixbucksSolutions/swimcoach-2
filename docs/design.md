@@ -1317,9 +1317,10 @@ Lint and format are the repository card's choice, and every part follows them.
 
 ### 4.5 CI and the claimed cases
 
-**CI's one job, `check`, belongs to no card, so no card edits `.github/workflows/ci.yml`, with one exception:
-T03-S02, Windows in CI (localswim #0129), adds the Windows job.** Beside T01-S01's steps, `check` runs, in this order: a root `npm ci`, `npx tsc -b`, `node --test` over the unit tests, `node tools/design-map/check.ts`,
-and `node ci/run-claims.ts`.
+**CI's one job, `check`, belongs to no card, so no card edits `.github/workflows/ci.yml`, with one exception: T03-S02,
+Windows in CI (localswim #0129), adds the Windows job.** Beside T01-S01's steps, `check` runs, in this order: a root
+`npm ci`, `npx tsc -b`, `node --test` over the unit tests, `node tools/design-map/check.ts`, and `node
+ci/run-claims.ts`.
 
 **A card says which suite cases its part makes pass in a claims file of its own**, `ci/claims/<part>.json`, and only
 that card writes it. The one step runs exactly the claimed cases, so a card adds its cases to CI without touching a
