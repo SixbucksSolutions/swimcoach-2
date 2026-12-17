@@ -1,0 +1,30 @@
+{
+  "name": "history-over-45",
+  "description": "The history-under-45 series with its last report 1.8 active minutes later, so the oldest sample is 46.2 minutes old: no longer too early to call.",
+  "cap_hours": 4.0,
+  "samples": [
+    {"at_hours": 0.0, "active_hours": 0.5, "lanes": {"ready_for_work": 5, "in_progress": 1, "needs_terry": 0, "ready_for_review": 0, "completed": 0}},
+    {"at_hours": 0.2, "active_hours": 0.7, "lanes": {"ready_for_work": 4, "in_progress": 1, "needs_terry": 0, "ready_for_review": 1, "completed": 0}},
+    {"at_hours": 0.4, "active_hours": 0.9, "lanes": {"ready_for_work": 4, "in_progress": 1, "needs_terry": 0, "ready_for_review": 1, "completed": 0}},
+    {"at_hours": 0.5, "active_hours": 1.0, "lanes": {"ready_for_work": 3, "in_progress": 1, "needs_terry": 0, "ready_for_review": 2, "completed": 0}},
+    {"at_hours": 0.6, "active_hours": 1.1, "lanes": {"ready_for_work": 3, "in_progress": 1, "needs_terry": 0, "ready_for_review": 2, "completed": 0}},
+    {"at_hours": 0.77, "active_hours": 1.27, "lanes": {"ready_for_work": 2, "in_progress": 1, "needs_terry": 0, "ready_for_review": 3, "completed": 0}}
+  ],
+  "expected": {
+    "rtr": 1.574803149606299,
+    "trend_bin": "sharp_up",
+    "projection_hours": 2.04,
+    "chance_on_time": 0.9574423544390627,
+    "call": "on_time",
+    "too_early": false,
+    "work": 0.5,
+    "clock": 0.3175,
+    "finished": 3,
+    "total": 6,
+    "trend": {"delta": 1.574803149606299, "minutes": 46, "pace": 2.5974025974025974, "proj": 2.2727272727272725, "finish": 0.51, "recent_done": 3, "to_go": 3},
+    "stalled": false,
+    "mode": "ratio",
+    "color": "green",
+    "reason": "on_time"
+  }
+}
