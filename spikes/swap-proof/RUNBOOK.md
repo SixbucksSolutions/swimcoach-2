@@ -5,6 +5,9 @@ RFC 2119 keywords; the capitals are load-bearing.
 > **Written 2026-12-17 by the T01-S04 dev lead (localswim #0119), for swimcoach's keeper on Terry's laptop.** It puts
 > a throwaway stand-in over the test Worker `swimcoach-test` and takes it off again, the way section 4 of 2.0's plan
 > swaps 2.0 over 1.0. The results go back to the architect, and into `docs/proofs/swap.md` in `swimcoach-2`.
+>
+> **The keeper ran it at commit `6638840` on 2026-12-17, and it passed** ([`docs/proofs/swap.md`](../../docs/proofs/swap.md)).
+> Two changes since, from that run: steps 3 to 5 run inside one `try`/`finally`, and the note on `probe.ps1`'s exit code.
 
 **Step 1 decides between two paths, and one of them is one way for `swimcoach-test`.** If Cloudflare shows the live
 2026-11-14 build declaring `Board` through `exports`, the swap runs on it as it is. If it shows `migrations`, or cannot
@@ -42,7 +45,9 @@ production stands and where turn 8 starts.
   before you start. A report from elsewhere would change the board and spoil the comparison in step 6.
 - **No secret goes into the results.** `probe.ps1` reads `cli-test.json` itself and never prints it.
 - **Run it in one PowerShell window, top to bottom**, so the variables set in step 0 stay set. It takes about a
-  quarter of an hour.
+  quarter of an hour. Where that cannot be, set the variables of step 0 again in each call.
+- **`probe.ps1` exits 1 on any status but 2xx**, including the `404` this runbook expects from `/__swap-proof` while
+  1.0 answers. The status it prints is what each check reads, not its exit code.
 
 ## 0. Get ready
 
@@ -197,6 +202,28 @@ $T = [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
   is still empty, the marker was refused: stop and report `2-seed.json`. If the two files differ, something else is
   writing to the board, or its answer at a fixed time is not stable: stop, run step 7, and report both files.
   Nothing has changed since step 1.
+
+## Steps 3 to 5 run inside one `try`/`finally`
+
+So that nothing between them can skip the rollback, put the commands of steps 3 and 4 in the `try` and those of step
+5 in the `finally`, and run it as one block:
+
+```powershell
+try {
+  # Step 3: the dry run, its check, the deploy and its status.
+  # Step 4: the checks of the stand-in.
+} finally {
+  $liveNow = ((& $Wr deployments status --name swimcoach-test --json 2>$null | Out-String) | ConvertFrom-Json).versions[0].version_id
+  if ($liveNow -ne $Before) {
+    # Step 5: the rollback and its status.
+  } else {
+    "Still on $Before: nothing to roll back."
+  }
+}
+```
+
+If the dry run's check in step 3 fails, end the `try` with `throw` before the deploy. The `finally` then finds
+`$Before` still live and changes nothing. If the status cannot be read, `$liveNow` is empty and the rollback runs.
 
 ## 3. Deploy the stand-in over `swimcoach-test`
 
