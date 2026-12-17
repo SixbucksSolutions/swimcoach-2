@@ -265,7 +265,7 @@ describe("The algorithm MUST be RS256, and any other is refused", () => {
   });
 });
 
-describe("Iss MUST be https://<team domain>", () => {
+describe("iss MUST be https://<team domain>", () => {
   const cases: [string, unknown][] = [
     ["missing", undefined],
     ["another team's address", "https://other-team.cloudflareaccess.com"],
@@ -284,7 +284,7 @@ describe("Iss MUST be https://<team domain>", () => {
   }
 });
 
-describe("Aud MUST contain the AUD tag", () => {
+describe("aud MUST contain the AUD tag", () => {
   test("Aud as the tag itself passes", async () => {
     passes(await checkToken(await sign(login({ aud: AUD }))), "terry@example.com");
   });
@@ -310,7 +310,7 @@ describe("Aud MUST contain the AUD tag", () => {
   }
 });
 
-describe("Exp MUST be present and in the future", () => {
+describe("exp MUST be present and in the future", () => {
   test("Exp one second ahead passes", async () => {
     passes(await checkToken(await sign(login({ exp: NOW + 1 }))), "terry@example.com");
   });
@@ -348,7 +348,7 @@ describe("Exp MUST be present and in the future", () => {
   });
 });
 
-describe("Nbf, when present, MUST NOT be in the future", () => {
+describe("nbf, when present, MUST NOT be in the future", () => {
   test("No nbf passes", async () => {
     passes(await checkToken(await sign(login({ nbf: undefined }))), "terry@example.com");
   });
