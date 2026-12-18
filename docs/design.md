@@ -886,8 +886,10 @@ tap on a Card, GO TO KEYBOARD or the line.
 **MUST NOT know:** how anything moves (it draws the overview at rest and asks `OverviewMotion` for the rest), the
 health box, the poll, sound.
 
-- **The overview joins the frame to the motion.** It registers one `PageApi.onDraw` and one `PageApi.onWarn`, and in
-  them calls `OverviewMotion.measure`, `play` and `warn` with its own `OverviewDom`. So the frame never knows an
+- **The overview joins the frame to the motion.** It registers one `PageApi.onDraw` and one `PageApi.onWarn`, once,
+  from `installOverview`, before the first poll, and in them calls `OverviewMotion.measure`, `play` and `warn` with its
+  own `OverviewDom`. The frame's `#pages` and `#warn` reach it through `installOverview`'s `OverviewStrip`, and the
+  motion through `OverviewDom`, never by id. So the frame never knows an
   element of the overview, the motion never knows the frame, and T02-S06, T03-S03 and T04-S01 edit none of one
   another's files.
 - **Each ghost `leaving` returns is drawn in the same keyed array as the items, with its own key, at its old place**,
@@ -896,7 +898,7 @@ health box, the poll, sound.
   (rule 2). The overview's own browser cases MUST keep checking that a reorder leaves it in place.
 
 ```ts
-// page/overview/api.ts — face. A stub by T02-S06; built by T03-S03.
+// page/overview/api.ts — face. Built by T03-S03; installed once by T06-S04.
 import type { ComponentType } from "preact";
 import type { Milestone, StateBody } from "../../shared/contract.ts";
 import type { Device, DisplayKey, PageApi } from "../frame/api.ts";
@@ -938,8 +940,27 @@ export interface OverviewProps {
   readonly motion: OverviewMotion;
 }
 
-/** The children of the overview's section.page. */
-export declare const Overview: ComponentType<OverviewProps>;
+/** The frame's elements the overview reads and hands the motion (contract/page-hooks.md, "Elements that stay"). */
+export interface OverviewStrip {
+  /** #pages, the strip of displays. Its first section.page is the overview's. */
+  readonly pages: HTMLElement;
+  /** #warn, the warning line. */
+  readonly warn: HTMLElement;
+}
+
+export interface OverviewPart {
+  /**
+   * The children of the overview's section.page. It draws its props' body with the page and the motion it was
+   * installed with.
+   */
+  readonly Overview: ComponentType<OverviewProps>;
+}
+
+/**
+ * Called once, before the first poll. Registers one page.onDraw and one page.onWarn, and watches the size of #pages
+ * and the typeface's loading, for the life of the page.
+ */
+export declare function installOverview(page: PageApi, motion: OverviewMotion, strip: OverviewStrip): OverviewPart;
 ```
 
 ### 2.12 The page: `project`
@@ -1014,7 +1035,7 @@ around the warning line, and when nothing moves.
 **MUST NOT know:** what a Card shows, the poll, the health box's states, sound.
 
 ```ts
-// page/motion/api.ts — face. A stub that moves nothing by T02-S06; built by T04-S01.
+// page/motion/api.ts — face. Built by T04-S01.
 import type { OverviewModel, SlotGeometry, SlotItem } from "../overview/api.ts";
 
 /** One drawing of the overview at rest. */
@@ -1034,9 +1055,13 @@ export interface Ghost {
 export interface OverviewDom {
   readonly pages: HTMLElement;
   readonly warn: HTMLElement;
+  /** The overview's section.page: the display that scrolls its cards. */
+  readonly section: HTMLElement | null;
   readonly cards: HTMLElement | null;
   readonly doneBar: HTMLElement | null;
   card(key: string): HTMLElement | null;
+  /** The Title line of the Card `key` at rest, whose size glides with its slot's. */
+  title(key: string): HTMLElement | null;
   ghost(key: string): HTMLElement | null;
   /**
    * Draws the overview again from the last good body, as PageApi.redraw() does: how play() takes out a ghost once its
@@ -1064,7 +1089,7 @@ export interface OverviewMotion {
   warn(before: number, after: number, dom: OverviewDom, gate: MotionGate): void;
 }
 
-/** The overview's motion. The stub moves nothing and draws no ghost. */
+/** The overview's motion. */
 export declare function createOverviewMotion(): OverviewMotion;
 ```
 
@@ -1115,9 +1140,10 @@ export declare function installDepartures(page: PageApi): Departures;
 
 ### 2.17 How the page is put together
 
-`page/main.tsx` is the frame's, and is written once by T02-S06. It calls `installAwake`, then `installAlerts` and
-`installDepartures` and `createOverviewMotion`, renders the frame into the `#phone` that `index.html` holds, and starts
-the poll, all before `DOMContentLoaded`, so that `#warn` is there by then (`page-hooks.md`, "Elements that stay"). The
+`page/main.tsx` is the page's composition root, written by T02-S06 and given the overview's install step by T06-S04. It
+calls `installAwake`, then `installAlerts` and `installDepartures` and `createOverviewMotion`, then `installOverview`
+with the motion and the `#pages` and `#warn` that `index.html` holds, renders the frame into the `#phone` that
+`index.html` holds, and starts the poll, all before `DOMContentLoaded`, so that `#warn` is there by then (`page-hooks.md`, "Elements that stay"). The
 frame draws:
 
 ```text
