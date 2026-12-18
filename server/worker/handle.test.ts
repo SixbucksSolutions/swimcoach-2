@@ -368,6 +368,28 @@ describe("A refused sign-in's reason goes to the log, never the body (api.md 2, 
     });
   }
 
+  /** Sends a good signature over `changes` with the real check, and gives back the log's lines. */
+  async function logOf(changes: Record<string, unknown>): Promise<string[]> {
+    const access = createAccessCheck(settings, goodKeys);
+    const { deps } = fakes();
+    const token = await sign(claims(changes));
+    return warnings(async () => {
+      const found = await send({ ...deps, access, now: () => now }, "GET", STATE_PATH, {
+        headers: { "Cf-Access-Jwt-Assertion": token },
+      });
+      expectError(found, 401, "unauthenticated", "A valid Cloudflare Access token is required.");
+    });
+  }
+
+  it("Checks iss before aud: with both wrong, the line names iss", async () => {
+    const lines = await logOf({ iss: secret, aud: [secret] });
+    assert.deepEqual(lines, [`${REFUSED_LOG} iss is not the team's own address.`]);
+  });
+
+  it("Checks exp before nbf: with both wrong, the line names exp", async () => {
+    assert.deepEqual(await logOf({ exp: now - 1, nbf: now + 1 }), [`${REFUSED_LOG} exp is not in the future.`]);
+  });
+
   it("Writes a reason's line breaks as spaces, so a refusal is always one line", async () => {
     const access: AccessCheck = { check: async () => ({ ok: false, why: "Two\nlines,\r\n  and\u2028more." }) };
     const { deps } = fakes();

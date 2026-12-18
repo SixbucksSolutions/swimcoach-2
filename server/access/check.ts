@@ -82,7 +82,10 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.name : "a value that is not an Error";
 }
 
-/** Why the keys' address could not be reached: the network's own words, which hold no token, key or claim. */
+/**
+ * Why the keys' address could not be reached: the network's own words, which hold no token, key or claim. They MAY
+ * name the keys' address, which holds the team domain: a setting, not a secret.
+ */
 function unreached(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
