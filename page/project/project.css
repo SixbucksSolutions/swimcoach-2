@@ -68,8 +68,10 @@ section.page > .back {
   font: inherit;
   font-size: 15px;
   line-height: 1.35;
+  /* Centered, as 1.0's computed text-align is (docs/proofs/look.md). */
   text-align: center;
   cursor: pointer;
+  /* No tap highlight, as 1.0's computed -webkit-tap-highlight-color is for each control. */
   -webkit-tap-highlight-color: transparent;
 }
 

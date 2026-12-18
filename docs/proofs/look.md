@@ -126,8 +126,13 @@ lead who read them MUST NOT draw these two shapes. A fresh session draws them fr
   that holds the scroll grew by the exact room, 79.875 px, so the scroll's range shrank by 0.125 px and the scroll was
   clamped by a whole px. `planArea` in `page/motion/plan.ts` now rounds that padding up to a whole px, an empty
   fraction of a px below the last card that is gone at rest. All 18 UX-235 cases pass with it, and so does the whole
-  suite. This is the one change of this card outside the style sheets and the shapes; the look needs it, and it is a
-  line.
+  suite.
+
+**This card changes four things outside the style sheets**, each a line or two, and each measured on 1.0's page:
+`planArea`'s rounding above; `DONE_ROOM` in `page/overview/model.ts`, 38 where it was 38.2 ([The slots](#the-slots));
+the first guess of `fitTitle` in `page/overview/overview.tsx`, which takes the room to the fraction of a px
+([Smaller differences](#smaller-differences)); and `chartOf` in `page/project/model.ts`, whose `one` and `endAt` are no
+longer rounded ([The chart's labels](#the-charts-labels)).
 
 ### Smaller differences
 
@@ -166,7 +171,8 @@ to the architect for turn 6.
 - **The Cards are `<button>` elements in 1.0**, and `div.pc` in 2.0. This finding came from the elements' tag names,
   which the architect ruled on 2026-12-18 are like class names (item 25 on Terry's list), so this card changes nothing
   for it. Focus and the keyboard differ; the look does not. Small, with care for the motion's selectors.
-- **The wordmark has `cursor: pointer` in 1.0** (*measured*: computed style). A pointer, not a pixel.
+- **1.0's `h1` itself has `cursor: pointer`**, and 2.0's has it only on the mark and the wordmark, so the gap between
+  them differs (*measured*: computed style). A pointer, not a pixel.
 - **1.0's Health box sets 13 px, `nowrap` and `tabular-nums` on itself**, 2.0's on its `b` (*measured*: computed
   style). Nothing drawn differs.
 - **The log's percent column is 48 px wide in 1.0 and 46 px in 2.0**, with the same right edge and the same pixels

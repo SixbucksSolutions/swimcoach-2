@@ -33,6 +33,7 @@
   --done: var(--dim);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* No color-scheme: 1.0's computed color-scheme is normal (docs/proofs/look.md). */
 }
 
 * {
@@ -47,6 +48,8 @@ body {
   background: var(--bg);
 }
 
+/* The font stack is 1.0's computed font-family. Figures are tabular only where a number is, as 1.0's computed
+   font-variant-numeric is, not on the body (docs/proofs/look.md). */
 body {
   color: var(--text);
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -81,6 +84,7 @@ html.loading body {
   padding: 10px 14px 8px;
 }
 
+/* The header's line heights are inherited, 1.35, as 1.0's computed line-height is (docs/proofs/look.md). */
 header h1 {
   display: flex;
   align-items: center;
@@ -215,6 +219,7 @@ h1 .word {
 
 /* ---- The strip of displays ---- */
 
+/* overscroll-behavior is 1.0's computed contain auto (docs/proofs/look.md). */
 #pages {
   display: flex;
   flex: 1 1 auto;
@@ -235,6 +240,8 @@ h1 .word {
   filter: grayscale(1);
 }
 
+/* overflow-x: auto and the browser's own overscroll-behavior are 1.0's computed values for a display. No scrollbar is
+   drawn, as none shows in 1.0's screenshots (docs/proofs/look.md). */
 #pages > section.page {
   flex: 0 0 100%;
   width: 100%;
