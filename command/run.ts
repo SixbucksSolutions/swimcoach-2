@@ -2,6 +2,7 @@
 import { posix, win32 } from "node:path";
 import { type ConfigProblem, readConfig } from "../shared/config.ts";
 import { LANE_KEYS, REPORT_PATH, STOP_PATH, type Problem, type Report, type StopRequest } from "../shared/contract.ts";
+import { decodeUtf8, isRecord } from "../shared/json.ts";
 import { finishedOf, totalOf } from "../shared/lanes.ts";
 import { checkReport, checkStop } from "../shared/report-rules.ts";
 import type { CommandIo } from "./api.ts";
@@ -102,8 +103,8 @@ async function readReport(io: CommandIo, file: string): Promise<Read> {
   }
   let text: string;
   try {
-    // The decoder drops one byte order mark, and one more is dropped here, as 1.0 does.
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/u, "");
+    // Up to two byte order marks are dropped, as 1.0 does.
+    text = decodeUtf8(bytes);
   } catch {
     return { ok: false, message: `The report from ${name} is not valid UTF-8.` };
   }
@@ -152,10 +153,6 @@ function stopped(answer: unknown): string | undefined {
 function echoed(answer: Record<string, unknown>): string | undefined {
   const { project, milestone } = answer;
   return typeof project === "string" && typeof milestone === "string" ? `${project} ${milestone}` : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The default config file's path (cli.md 5). */

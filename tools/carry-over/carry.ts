@@ -11,6 +11,7 @@ import { readConfig } from "../../shared/config.ts";
 import type { CliConfig, ConfigProblem } from "../../shared/config.ts";
 import { LANE_KEYS, REPORT_PATH, STATE_PATH, milestoneKey, needsMeSentence } from "../../shared/contract.ts";
 import type { Agent, ErrorResponse, Lanes, Report, ReportResponse } from "../../shared/contract.ts";
+import { isRecord } from "../../shared/json.ts";
 import { lanesFrom } from "../../shared/lanes.ts";
 
 /** Everything the carry-over touches outside itself, so that tests can stand in for each. */
@@ -80,10 +81,6 @@ export function reportOf(carried: Carried): Report {
     return base;
   }
   return { ...base, needs_me: carried.needs_me };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

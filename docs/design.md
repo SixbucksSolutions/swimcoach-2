@@ -317,7 +317,34 @@ export declare function lanesFrom(count: (key: LaneKey) => number): Lanes;
 - **The limits are numbers once, in `LIMITS`.** The rules' messages and the command's help write them from it.
 
 ```ts
+// shared/json.ts — face. Reading JSON that comes from outside: its bytes as text, and its objects, for the rules, the
+// config file, the command and the carry-over.
+
+/** TextDecoder is a global of Node, the Workers runtime and the browser, but not of the language. */
+const web = globalThis as unknown as {
+  readonly TextDecoder: new (
+    label: "utf-8",
+    options: { readonly fatal: true },
+  ) => { decode(bytes: Uint8Array): string };
+};
+
+/** A JSON object: not null, not an array. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The text of UTF-8 bytes, with up to two leading byte order marks dropped, as 1.0 drops them: the decoder drops one,
+ * and one more is dropped here. A third stays. Throws a TypeError when the bytes are not valid UTF-8.
+ */
+export function decodeUtf8(bytes: Uint8Array): string {
+  return new web.TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/u, "");
+}
+```
+
+```ts
 // shared/config.ts — shared file. Reading the config file of cli.md 5, for the command and the carry-over.
+import { decodeUtf8, isRecord } from "./json.ts";
 
 /** The config file's three keys, the url's slashes at its end dropped. Unknown keys are ignored. */
 export interface CliConfig {
@@ -337,12 +364,8 @@ export type ConfigRead =
 
 const KEYS = ["url", "access_client_id", "access_client_secret"] as const;
 
-/** TextDecoder and URL are globals of Node, the Workers runtime and the browser, but not of the language. */
+/** URL is a global of Node, the Workers runtime and the browser, but not of the language. */
 const web = globalThis as unknown as {
-  readonly TextDecoder: new (
-    label: "utf-8",
-    options: { readonly fatal: true },
-  ) => { decode(bytes: Uint8Array): string };
   readonly URL: new (url: string) => { readonly protocol: string };
 };
 
@@ -362,7 +385,7 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
   }
   let text: string;
   try {
-    text = new web.TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/u, "");
+    text = decodeUtf8(bytes);
   } catch {
     return problem({ kind: "not_utf8" });
   }
@@ -372,10 +395,10 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
   } catch {
     return problem({ kind: "not_json" });
   }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     return problem({ kind: "not_object" });
   }
-  const record = value as Readonly<Record<string, unknown>>;
+  const record: Readonly<Record<string, unknown>> = value;
   const found: Record<string, string> = {};
   const missing: (keyof CliConfig)[] = [];
   for (const key of KEYS) {
@@ -410,6 +433,10 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
 }
 ```
 
+- **`shared/json.ts` is the one reading of outside JSON's bytes and objects** (localswim #0145). Code of `rules`,
+  `command` and `carry` that asks whether a value is a JSON object MUST call `isRecord`, and code that reads a JSON
+  file's bytes MUST call `decodeUtf8`, which drops up to two leading byte order marks as 1.0 does. The Worker's body
+  keeps its own one mark (`api` part), as 1.0 does.
 - **`readConfig` is the one reading of the config file.** The command reads the file's bytes through `CommandIo`,
   gives `null` when it cannot, and words each problem as 1.0 does (exit 6); the carry-over reads its two files the same
   way. Neither checks the file by any other rule.
@@ -1205,6 +1232,7 @@ body
 | ASCII case folding and the milestone's key | `rules`: `asciiLower`, `milestoneKey` | `store` for identity (4.3), `metrics` for order (6.9), the page for `DisplayKey` |
 | Which lanes are finished, and a milestone's finished and total | `rules`: `finishedOf`, `totalOf` of `shared/lanes.ts` | `store` for a sample, `metrics` for the state and the trend, `command` for its success line |
 | The limits of names, hours and lanes | `rules`: `LIMITS` | The rules' own messages and the command's help |
+| A JSON object, and a JSON file's text with up to two byte order marks dropped | `rules`: `isRecord`, `decodeUtf8` of `shared/json.ts` | `readConfig`, `checkReport`, `command` for a report file and the server's answers, `carry` for a state body |
 | What a report does to the board, duplicates included | `store` | `metrics` reads what it stored; `carry` sends reports and leaves the rest to it |
 | Every metric and verdict, and `feed` | `metrics` | `api` returns them; the page draws them and MUST NOT recompute them |
 | The thresholds' values | `metrics`: `THRESHOLDS` | The page reads them from `thresholds` in the body (the too-early tile's words, UX-228) |
@@ -1265,7 +1293,7 @@ README sends a reader for the local service.
 ```text
 bin/                    swimcoach, swimcoach.cmd                                   command
 command/                runCommand, main.ts                                        command
-shared/                 contract.ts, config.ts, report-rules.ts, lanes.ts          rules
+shared/                 contract.ts, config.ts, report-rules.ts, lanes.ts, json.ts rules
 server/records.ts       the stored records' types                                  store and metrics
 server/metrics/         the math and the verdicts                                  metrics
 server/access/          the sign-in check                                          access

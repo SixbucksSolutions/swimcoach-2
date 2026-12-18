@@ -1,6 +1,7 @@
 // The one request (cli.md 6) and what its answer means (cli.md 4): exit 0, 3, 4, 5 or 7, and the words for each.
 import type { CliConfig } from "../shared/config.ts";
 import type { Problem } from "../shared/contract.ts";
+import { isRecord } from "../shared/json.ts";
 import type { CommandIo } from "./api.ts";
 import { EXIT } from "./exit.ts";
 import { capitalize, type Naming, problemLine } from "./words.ts";
@@ -104,10 +105,6 @@ function parseJson(text: string): unknown {
   } catch {
     return undefined;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The error code of the contract's error shape (api.md 8): an object with ok false and a string error. */

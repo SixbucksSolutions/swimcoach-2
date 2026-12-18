@@ -1,6 +1,7 @@
 // shared/report-rules.ts — face. The report's and the stop's rules (api.md 4.1, 5).
 import type { Agent, LaneKey, Lanes, Problem, Report, StopRequest } from "./contract.ts";
 import { LANE_KEYS } from "./contract.ts";
+import { isRecord } from "./json.ts";
 
 export type Checked<T> =
   | { readonly ok: true; readonly value: T }
@@ -8,7 +9,7 @@ export type Checked<T> =
 
 /** Every rule of api.md 4.1 and report.schema.json, over a parsed JSON value. One Problem per violation found. */
 export function checkReport(body: unknown): Checked<Report> {
-  if (!isObject(body)) {
+  if (!isRecord(body)) {
     return refused([NOT_AN_OBJECT]);
   }
   const problems: Problem[] = [];
@@ -47,7 +48,7 @@ export function checkReport(body: unknown): Checked<Report> {
 
 /** The stopRequest rules of report.schema.json, over a parsed JSON value. */
 export function checkStop(body: unknown): Checked<StopRequest> {
-  if (!isObject(body)) {
+  if (!isRecord(body)) {
     return refused([NOT_AN_OBJECT]);
   }
   const problems: Problem[] = [];
@@ -95,10 +96,6 @@ const CONTROLS: readonly (readonly [number, number])[] = [
 ];
 
 type JsonObject = Record<string, unknown>;
-
-function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function has(body: JsonObject, key: string): boolean {
   return Object.hasOwn(body, key);
@@ -197,7 +194,7 @@ function checkHours(
  * the values.
  */
 function checkLanes(lanes: unknown, problems: Problem[]): void {
-  if (!isObject(lanes)) {
+  if (!isRecord(lanes)) {
     problems.push({ path: "/lanes", message: 'The field "lanes" must be a JSON object.' });
     return;
   }
