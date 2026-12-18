@@ -45,19 +45,22 @@ says what that check expects.
 
 ## The rules of this run
 
-- **Production MUST NOT be touched.** Every `wrangler` command here names `swimcoach-test`, by `--env test` or by
-  `--name swimcoach-test`. `wrangler deploy` without `--env test` deploys production: it MUST NOT be run.
+- **Production MUST NOT be touched.** Every `wrangler` command here names `swimcoach-test`, and the dry run and the
+  deploy name it twice, by `--env test` and by `--name swimcoach-test`. Wrangler takes the name from `--name` first.
+  `wrangler deploy` without `--env test` deploys production's configuration: it MUST NOT be run. Step 3 shows,
+  before anything is deployed, that `--env test` reached Wrangler.
 - **Wrangler MUST be the one 2.0 pins, 4.176.0, from the clone's own `node_modules`, and every `%WR%` line MUST run
   with the clone as the current folder.** `%WR%` runs it through the keeper's own wrapper, 1.0's
   `scripts\wrangler.ps1` on the laptop, which gives Wrangler the keeper's Cloudflare credentials for that one run and
   runs `npx wrangler` in the current folder. This document names no credential. Step 1's `%WR% --version` is the
   proof that it is the clone's Wrangler. If it prints anything but `4.176.0`, stop and tell the architect: 1.0's
   Wrangler or configuration MUST NOT be what deploys.
-- **Arguments reach Wrangler through PowerShell's `-File`, and the run checks that they arrive as typed.** cmd hands
-  each argument to `powershell.exe`, and `-File` passes them to the script as plain strings, which PowerShell does not
-  parse as its own syntax. So `SWIMCOACH_TEST_CLOCK:off`, `%BEFORE%@100` and a quoted `--message "..."` arrive whole.
-  This document's author has not read the wrapper, which is 1.0's code, so the run checks instead: step 3's dry run
-  shows whether `--var` arrived, and step 4's status shows whether the message arrived in one piece.
+- **Arguments reach Wrangler through PowerShell's `-File`, and only the run's own checks show that they arrive as
+  typed.** cmd hands each argument to `powershell.exe`, and `-File` passes them to the script without parsing them as
+  PowerShell syntax. Windows PowerShell 5.1 still binds an argument that starts with a dash to a parameter of that
+  name, if the script declares one. This document's author has not read the wrapper, which is 1.0's code. So the run
+  checks instead: step 3's dry run shows whether `--env test` and `--var` arrived, and step 4's status shows whether
+  the message arrived in one piece.
 - **The wrapper's exit status is not necessarily Wrangler's.** The `wrangler exit` lines are recorded, but what Wrangler
   printed and what `deployments status` shows decide each step.
 - **A `.json` record written through the wrapper MAY hold a line that is not JSON**, such as a warning. It is still
@@ -165,10 +168,19 @@ replaces. **A `Stop` here changes nothing.** The architect corrects the file fir
 Then the dry run, which also checks the deploy has `Board`'s export:
 
 ```bat
-%WR% deploy --config "%CLONE%\wrangler.jsonc" --env test --var SWIMCOACH_TEST_CLOCK:off --dry-run > "%REC%\3-dry-run.txt" 2>&1
+%WR% deploy --config "%CLONE%\wrangler.jsonc" --env test --name swimcoach-test --var SWIMCOACH_TEST_CLOCK:off --dry-run > "%REC%\3-dry-run.txt" 2>&1
 type "%REC%\3-dry-run.txt"
 findstr /c:"no live" "%REC%\3-dry-run.txt"
+node -e "const fs=process.getBuiltinModule('fs');const w=JSON.parse(fs.readFileSync('wrangler.jsonc','utf8').replace(/^\s*\/\/.*$/gm,''));const t=w.env.test.vars.ACCESS_AUD,p=w.vars.ACCESS_AUD;const m=/env\.ACCESS_AUD \(\x22([0-9a-f]+)/.exec(fs.readFileSync(process.argv[1],'utf8'));console.log('ACCESS_AUD deployed: '+(!m?'not shown':t.startsWith(m[1])&&!p.startsWith(m[1])?'env.test':p.startsWith(m[1])?'top level, which is production':'neither'))" "%REC%\3-dry-run.txt"
 ```
+
+- **The last line MUST print `ACCESS_AUD deployed: env.test`.** The check reads the clone's `wrangler.jsonc` and
+  the start of the `env.ACCESS_AUD` value the dry run shows, and prints only which configuration that value is
+  from, never the value. `env.test`'s AUD tag and the top level's differ from their first character, so this shows
+  that `--env test` reached Wrangler. **Any other answer is a stop: nothing has been deployed.** `top level, which is
+  production` means `--env test` was lost on the way, and the deploy would go to production. The dry run does not
+  print the Worker's name, so this is the check that stands for it. On this host, on 2026-12-18, it printed
+  `env.test` for this dry run, and `top level, which is production` for the same dry run without `--env test`.
 
 - The dry run MUST read the assets from the clone's `dist\page`, MUST list `env.BOARD (Board)` as a Durable Object,
   `env.ASSETS`, `env.ACCESS_TEAM_DOMAIN`, `env.ACCESS_AUD` and `env.SWIMCOACH_TEST_CLOCK`, and MUST end with
@@ -182,17 +194,21 @@ findstr /c:"no live" "%REC%\3-dry-run.txt"
 ## 4. Deploy 2.0 to `swimcoach-test`
 
 ```bat
-%WR% deploy --config "%CLONE%\wrangler.jsonc" --env test --var SWIMCOACH_TEST_CLOCK:off --message "localswim 0137: 2.0 at a real address" --durable-objects-code-update-mode immediate > "%REC%\4-deploy.txt" 2>&1
+%WR% deploy --config "%CLONE%\wrangler.jsonc" --env test --name swimcoach-test --var SWIMCOACH_TEST_CLOCK:off --message "localswim 0137: 2.0 at a real address" --durable-objects-code-update-mode immediate > "%REC%\4-deploy.txt" 2>&1
 echo wrangler exit %ERRORLEVEL%
 type "%REC%\4-deploy.txt"
+node -e "const fs=process.getBuiltinModule('fs');const w=JSON.parse(fs.readFileSync('wrangler.jsonc','utf8').replace(/^\s*\/\/.*$/gm,''));const t=w.env.test.vars.ACCESS_AUD,p=w.vars.ACCESS_AUD;const m=/env\.ACCESS_AUD \(\x22([0-9a-f]+)/.exec(fs.readFileSync(process.argv[1],'utf8'));console.log('ACCESS_AUD deployed: '+(!m?'not shown':t.startsWith(m[1])&&!p.startsWith(m[1])?'env.test':p.startsWith(m[1])?'top level, which is production':'neither'))" "%REC%\4-deploy.txt"
 %WR% deployments status --name swimcoach-test > "%REC%\4-status.txt" 2>&1
 type "%REC%\4-status.txt"
 ```
 
-- Expected: `wrangler exit 0`, `Uploaded swimcoach-test` in the deploy's output, and in `4-status.txt` one version at
-  100% that is not `%BEFORE%`, whose message is `localswim 0137: 2.0 at a real address` in full. A message cut at
-  its first space means the wrapper split a quoted argument: report it with the rest. **Any other name than `swimcoach-test` in the output is a failure**: go to
-  [Putting 1.0 back](#putting-10-back) at once, and report it as the first thing.
+- **Check these first, before anything else:** the deploy's output MUST say `Uploaded swimcoach-test`, name no other
+  Worker, and the check MUST print `ACCESS_AUD deployed: env.test`, as in step 3. If either fails, go to
+  [Putting 1.0 back](#putting-10-back) at once, and report it as the first thing. If the output names `swimcoach`
+  alone, production was deployed: stop, change nothing more, and tell the architect at once.
+- Then: `wrangler exit 0`, and in `4-status.txt` one version at 100% that is not `%BEFORE%`, whose message is
+  `localswim 0137: 2.0 at a real address` in full. A message cut at its first space means the wrapper split a quoted
+  argument: report it with the rest.
 - **`--durable-objects-code-update-mode immediate`** is there because Wrangler 4.176 otherwise defers a Durable
   Object's new code by up to 300 seconds (the swap proof).
 - If the deploy fails and `4-status.txt` shows `%BEFORE%` alone at 100%, nothing changed: report the output and stop.
@@ -242,8 +258,9 @@ echo suite exit %ERRORLEVEL%
 type "%REC%\6-api-clock-free.txt"
 ```
 
-**A pass is `suite exit 0`**, and the output is 41 lines that start with `✔` and a case ID from `API-001` to
-`API-080`, then these, where `<run>` is the run's own ID and the times are this run's:
+**A pass is `suite exit 0`**, and the output is a first line `▶ swimcoach API acceptance (clock-free, run <run>)`,
+then 41 lines that start with two spaces, `✔` and a case ID from `API-001` to `API-080`, then these, where `<run>` is
+the run's own ID and the times are this run's:
 
 ```text
 ✔ swimcoach API acceptance (clock-free, run <run>) (<ms>ms)
@@ -278,7 +295,10 @@ Send the architect, as text, with every address and version ID removed:
 - Any step that did not do what this document expects, and what was done about it, with
   [Putting 1.0 back](#putting-10-back)'s output if it ran.
 
-Then remove the clone with `cd /d %TEMP%` and `rd /s /q "%CLONE%"`. Keep `%REC%` until the architect has the results.
+**Keep the clone and `%REC%` until the architect has the results and says the run is done.** Every `%WR%` line,
+those of [Putting 1.0 back](#putting-10-back) included, runs in the clone. Then remove the clone with `cd /d %TEMP%`
+and `rd /s /q "%CLONE%"`. If the clone is gone and 1.0 has to be put back, clone it again at `%COMMIT%` as step 0
+does, and `cd /d "%CLONE%"`, before any `%WR%` line.
 
 ## What is left on `swimcoach-test` afterwards
 
@@ -321,10 +341,12 @@ not name it:
 - **In the same window**, it is `%BEFORE%`, set in step 2. Check with `echo Before: %BEFORE%`.
 - **Otherwise, it is in `%REC%\2-status.txt`**, written by step 2 before anything changed: the one version shown
   there at 100%. Run `type "%REC%\2-status.txt"`, then `set "BEFORE=<that version ID>"`.
-- **If `2-status.txt` is lost**, run `%WR% versions list --name swimcoach-test`. The version this run deployed carries
-  the message `localswim 0137: 2.0 at a real address`. `BEFORE` is the version listed just before it, which the swap
-  proof's rollback left with the message `swap proof 0119: back to 1.0`. If the list does not show both messages, stop
-  and ask the architect. **MUST NOT guess.**
+- **If `2-status.txt` is lost**, run `%WR% deployments list --name swimcoach-test`. This run's deployment carries the
+  message `localswim 0137: 2.0 at a real address`. The deployment just before it carries the swap proof's rollback
+  message, `swap proof 0119: back to 1.0`, and the version that deployment has at 100% is `BEFORE`, 1.0's.
+  `versions list` MUST NOT be used for this: it shows each version's upload message, so the swap proof's rollback
+  message is not there, and the version listed before this run's is the swap proof's stand-in. If `deployments list`
+  does not show both messages, stop and ask the architect. **MUST NOT guess.**
 
 Then take these steps in order, and stop at the first after which `deployments status` shows `%BEFORE%` alone at 100%:
 
