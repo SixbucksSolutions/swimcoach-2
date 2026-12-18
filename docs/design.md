@@ -489,6 +489,10 @@ conditions, the page. It MUST NOT store a computed value of `api.md` 6 (work and
 **Its face is [`server/store/api.ts`](../server/store/api.ts).**
 
 - **`store` and `metrics` share only `server/records.ts`,** which holds types alone. No code of one runs the other.
+- **`api.md` 4.4's steps and section 9's 409 are decided in `server/store/report-step.ts`** (localswim #0154), by a
+  pure function over the report, its time, and the milestone and newest sample the transaction read. `BoardStore`
+  reads those, calls it, and applies its result, the milestone and then the sample, so the rules' own tests need no
+  database.
 - **The adapters:** `server/store/sql-durable.ts` wraps a Durable Object's `ctx.storage.sql` and
   `ctx.storage.transactionSync`; `server/store/sql-node.test-support.ts` wraps `node:sqlite` for the part's tests.
 - **Every table and index the store makes MUST have a name that starts with `sc2_`, and the store MUST NOT read,
