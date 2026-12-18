@@ -32,6 +32,8 @@ class StandIn {
   status: number | null = null;
   /** When set, no request is ever answered. */
   hang = false;
+  /** When set, a report's answer starts and its body never ends. */
+  stallReport = false;
   url = "";
   readonly id: string;
   readonly secret: string;
@@ -72,6 +74,11 @@ class StandIn {
           return;
         }
         if (request.method === "POST" && request.url === REPORT_PATH) {
+          if (this.stallReport) {
+            response.writeHead(200, { "Content-Type": "application/json" });
+            response.write('{"ok": true, ');
+            return;
+          }
           if (this.refuse !== null) {
             send(this.refuse.status, this.refuse.body);
             return;
@@ -125,6 +132,7 @@ class StandIn {
     this.onState = null;
     this.status = null;
     this.hang = false;
+    this.stallReport = false;
   }
 }
 
@@ -412,8 +420,22 @@ describe("the carry-over between two stand-in services", () => {
     assert.equal(TIMEOUT_MS, 15_000);
     assert.deepEqual(timeouts, [TIMEOUT_MS, TIMEOUT_MS], "The source's state and the target's, each with the timeout");
     assert.equal(code, EXIT_FAILED);
-    assert.match(err, /^GET http:\/\/127\.0\.0\.1:\d+\/api\/2026-12-15\/state \(--to\) could not be made: /mu);
+    assert.match(err, /^GET http:\/\/127\.0\.0\.1:\d+\/api\/2026-12-15\/state \(--to\) did not complete: /mu);
     assert.equal(to.board.size, 0);
+  });
+
+  it("calls a report whose answer stops partway not known, with what was sent, skipped and not tried", { timeout: 5000 }, async () => {
+    seed();
+    to.stallReport = true;
+    signal = () => AbortSignal.timeout(100);
+    const { code, out, err } = await run("--from", fromConfig, "--to", toConfig).finally(() => {
+      signal = (ms: number) => AbortSignal.timeout(ms);
+    });
+    assert.equal(code, EXIT_FAILED);
+    assert.match(out, /^Sending 1 of 5: /mu);
+    assert.match(err, /^POST http:\/\/127\.0\.0\.1:\d+\/api\/2026-12-15\/report \(--to\) did not complete: /mu);
+    assert.match(err, /^Whether the target stored report 1 of 5 is not known\.$/mu);
+    assert.match(err, /^Stopped after 0 reports sent and 0 skipped; 4 not tried\.$/mu);
   });
 
   it("refuses two files that name the same service", async () => {

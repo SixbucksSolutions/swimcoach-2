@@ -68,7 +68,7 @@ start again, for every milestone:**
 | `stale` | `false` until 25 minutes pass with no report, so a silent card is not silent |
 | `stalled` | `false` |
 | `spark` | One point, or none when the report stores no sample |
-| `metrics.trend`, `trend_bin`, `projection_hours`, `chance_on_time`, `call` | `null`, and `too_early` is `true`, until 45 active minutes of new samples |
+| `metrics.trend`, `trend_bin`, `projection_hours`, `chance_on_time`, `call` | `null`, and `too_early` is `true`, until `docs/concept.md` 4.6's gates pass again: 45 active minutes, 4 samples and 15% of the block |
 
 **So the verdicts change:**
 

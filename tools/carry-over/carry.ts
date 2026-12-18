@@ -178,20 +178,23 @@ async function call(
     headers["Content-Type"] = "application/json";
   }
   const target = `${service.config.url}${path}`;
-  let response: Response;
+  // The body is read inside the same try as the request: the timeout MAY fire while it still arrives.
+  let status: number;
+  let text: string;
   try {
-    response = await io.fetch(target, {
+    const response = await io.fetch(target, {
       method,
       headers,
       redirect: "manual",
       signal: io.timeout(TIMEOUT_MS),
       ...(body === undefined ? {} : { body }),
     });
+    status = response.status;
+    text = await response.text();
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);
-    throw new Stop(`${method} ${target} (${service.side}) could not be made: ${why}`, EXIT_FAILED);
+    throw new Stop(`${method} ${target} (${service.side}) did not complete: ${why}`, EXIT_FAILED);
   }
-  const { status } = response;
   if (status === 401 || status === 403 || (status >= 300 && status < 400)) {
     throw new Stop(
       `${method} ${target} (${service.side}) was refused as unauthenticated (HTTP ${String(status)}). ` +
@@ -199,7 +202,6 @@ async function call(
       EXIT_FAILED,
     );
   }
-  const text = await response.text();
   let json: unknown = null;
   try {
     json = JSON.parse(text);
