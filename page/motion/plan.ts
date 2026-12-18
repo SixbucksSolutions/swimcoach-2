@@ -10,8 +10,6 @@ export const PHASE_MS = 300;
 export const STILL_PX = 0.5;
 /** A Title line's size that differs by no more than this, in px, has not changed. */
 export const SAME_FONT_PX = 0.05;
-/** The room between two slots, in px: the gap of .cards. */
-export const GAP_PX = 10;
 /**
  * How far past its own size a Card or the GO CODE REVIEW line moves to leave or to arrive, in px: a Card by its width
  * and this, sideways, and the line by its height and this, down. 1.0's own moves, measured on the running 1.0 at three
@@ -243,6 +241,8 @@ export interface Resting {
 export function planRefit(cards: readonly Resting[], geometry: SlotGeometry): Move[] {
   const moves: Move[] = [];
   const timing: Timing = { duration: PHASE_MS, easing: "ease-in-out", delay: 0, fill: "backwards" };
+  // The room between two slots, as the overview lays them out.
+  const gap = geometry.top(1) - geometry.top(0) - geometry.slot;
   let room = 0;
   cards.forEach((card, index) => {
     const slotTop = geometry.top(index);
@@ -265,7 +265,7 @@ export function planRefit(cards: readonly Resting[], geometry: SlotGeometry): Mo
         ],
         timing: { duration: PHASE_MS, easing: "ease-out", delay: card.waits.remaining, fill: "backwards" },
       });
-      room += geometry.slot + GAP_PX;
+      room += geometry.slot + gap;
     } else {
       const moved =
         Math.abs(dy) > STILL_PX ||
@@ -285,7 +285,7 @@ export function planRefit(cards: readonly Resting[], geometry: SlotGeometry): Mo
           timing,
         });
       }
-      room += (moved ? painted.height : geometry.slot) + GAP_PX;
+      room += (moved ? painted.height : geometry.slot) + gap;
     }
     if (painted.font > 0 && card.restFont > 0 && Math.abs(painted.font - card.restFont) > SAME_FONT_PX) {
       moves.push({
