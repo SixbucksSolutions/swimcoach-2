@@ -5,7 +5,8 @@
 //
 // Writes dist/page: index.html with its import map, its style sheets, a preload of every module the page imports, and
 // the icons it embeds; manifest.webmanifest; css/<part>.css, one for each part that has a
-// sheet, every one loaded at start (UX-268); js/page/ and js/shared/ from tsc; js/vendor/, Preact's own ES modules;
+// sheet, every one loaded at start (UX-268); js/page/ and js/shared/ from tsc, only the modules the page loads;
+// js/vendor/, Preact's own ES modules;
 // fonts/, the typeface; icons/, the manifest's icons. Every path is on the page's own origin, and every file but
 // index.html is one the Worker serves (shared/page-files.ts): the build fails on any other. Exit 0 when built, 1
 // when a step failed.
@@ -147,6 +148,19 @@ function written(dir: string, out: string = dir): string[] {
   });
 }
 
+/**
+ * Deletes every module tsc wrote that the page never loads, such as the shared modules only the Worker or the command
+ * imports, so that the Worker serves none of them: a GET of one is 404, as of any name the build does not write.
+ */
+function pruneUnloaded(out: string, modules: readonly string[]): void {
+  const loaded = new Set(modules);
+  for (const path of written(join(out, "js"), out)) {
+    if (!loaded.has(path)) {
+      rmSync(join(out, path));
+    }
+  }
+}
+
 /** The build MUST NOT write a file the Worker would answer 404 (shared/page-files.ts). */
 export function checkServed(out: string): void {
   for (const path of written(out)) {
@@ -216,6 +230,7 @@ export function buildPage(out: string): void {
   cpSync(join(ROOT, "design/logo/swimcoach-512.png"), join(out, "icons/swimcoach-512.png"));
 
   const modules = moduleGraph(out, imports);
+  pruneUnloaded(out, modules);
   const versions = new Map(modules.map((path) => [path, versioned(out, path)]));
   const map: Record<string, string> = {};
   for (const [specifier, path] of Object.entries(imports)) {

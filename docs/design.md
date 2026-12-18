@@ -1309,10 +1309,17 @@ Lint and format are the repository card's choice, and every part follows them.
   `preact/jsx-runtime` to those files, and loads `/js/page/main.js` as a module, which imports every other module at
   start (UX-268). Every path is on the page's own origin (`page-hooks.md`, "Where it is").
 - **The page's paths are named once, in `shared/page-files.ts`:** the forms of a page file's path (section 2.6), the
-  typeface's one file and `index.html`. The Worker's `routeOf` answers a page file by that list, and the build MUST
-  fail when it writes any file but `index.html` that the list does not take, so that a file the build writes is never
-  a `404`. A style sheet MUST name the typeface by its path there, `/fonts/InterVariable-latin.woff2`; the build fails
-  when none does.
+  typeface's one file and `index.html`. Its face is `INDEX_FILE`, `FONT_FILE`, `FONT_PATH`, `PAGE_FILE_FORMS` and
+  `isPageFile(path)`. The Worker's `routeOf` answers a page file by that list, and the build MUST fail when it writes
+  any file but `index.html` that the list does not take, so that a file the build writes is never a `404`. The list
+  MUST take exactly the paths the forms took at `d335e32`, which `handle.test.ts` proves over some 9,000 paths, so
+  that every path answers as it did and every other path is the same `404`. A style sheet MUST name the typeface by
+  its path there, `/fonts/InterVariable-latin.woff2`; the build fails when none does.
+- **The build writes only the modules the page loads.** tsc writes a module for every file of `page/` and `shared/`,
+  and the build deletes each one `main.js` does not import, directly or not, such as `shared/config.ts` and
+  `shared/report-rules.ts`, which only the command and the Worker use. A `GET` of one is then `404 not_found`, as of
+  any name the build does not write. The list stays forms, not the build's file names, because a path a form takes
+  is `405` to a method but `GET` while any other path is `404` (section 2.6); a list of files would move those.
 - **`index.html` preloads every module the page loads**, so that the browser asks for them all at once instead of one
   import at a time: a `<link rel="modulepreload">` for each module `main.js` imports, directly or not, found by
   reading the built modules' static imports. The build fails on a dynamic one.

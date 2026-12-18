@@ -191,6 +191,34 @@ describe("Authentication comes first (api.md 2, 4.2)", () => {
   });
 });
 
+/**
+ * The forms of a page file's path at d335e32, the last commit before shared/page-files.ts held them, copied word for
+ * word from that commit's server/worker/handle.ts. The list MUST take exactly the paths these took, so that every path
+ * the Worker answered then answers the same, and every other path is the same 404 (api.md 3).
+ */
+const FORMS_AT_D335E32: readonly RegExp[] = [
+  /^\/manifest\.webmanifest$/u,
+  /^\/css\/[a-z]+\.css$/u,
+  /^\/js\/[a-z]+\.js$/u,
+  /^\/js\/(?:[a-z0-9-]+\/)+[a-z0-9-]+\.js$/u,
+  /^\/fonts\/InterVariable-latin\.woff2$/u,
+  /^\/icons\/[a-z0-9-]+\.png$/u,
+];
+
+/** Every folder, name and ending below, joined: the page's own paths, near misses of each form, and the routes. */
+const PATHS_TO_TRY: readonly string[] = (() => {
+  const folders = ["/", "//", "/css/", "/CSS/", "/js/", "/js//", "/js/page/", "/js/shared/", "/js/vendor/",
+    "/js/page/overview/", "/js/a-1/b-2/", "/js/Page/", "/js/./", "/fonts/", "/fonts/a/", "/icons/", "/api/",
+    "/api/2026-12-15/", "/healthz/"];
+  const names = ["", "a", "frame", "awake", "motion", "main", "contract", "config", "page-files", "report-rules",
+    "preact", "preact-hooks", "a-b", "a_b", "a0", "0", "0-x", "A", "Main", "slotMath", "kit2", "a.b", "%61", ".",
+    "InterVariable-latin", "intervariable-latin", "swimcoach-192", "swimcoach-512", "manifest", "index", "healthz",
+    "state", "nope"];
+  const endings = ["", "/", ".css", ".CSS", ".js", ".JS", ".mjs", ".js/", ".woff2", ".woff", ".png", ".PNG",
+    ".webmanifest", ".json", ".html"];
+  return folders.flatMap((folder) => names.flatMap((name) => endings.map((ending) => `${folder}${name}${ending}`)));
+})();
+
 describe("Paths and methods (api.md 1, 3, 7)", () => {
   it("Answers the routes and the page files' forms, and nothing else", () => {
     assert.equal(routeOf(REPORT_PATH), "report");
@@ -278,6 +306,36 @@ describe("Paths and methods (api.md 1, 3, 7)", () => {
     ]) {
       assert.equal(routeOf(path), undefined, path);
     }
+  });
+
+  it("Answers every path as at d335e32: the same route, and every other path the same 404", async () => {
+    const { deps } = fakes();
+    const named = new Set(["/", "/healthz", REPORT_PATH, STOP_PATH, STATE_PATH]);
+    let pageFiles = 0;
+    for (const path of PATHS_TO_TRY) {
+      const pathname = new URL(`${ORIGIN}${path}`).pathname;
+      const wasPageFile = FORMS_AT_D335E32.some((form) => form.test(pathname));
+      assert.equal(isPageFile(pathname), wasPageFile, pathname);
+      if (named.has(pathname)) {
+        continue;
+      }
+      assert.equal(routeOf(pathname), wasPageFile ? "page_file" : undefined, pathname);
+      if (!wasPageFile) {
+        for (const method of ["GET", "POST", "PUT"]) {
+          // biome-ignore lint/performance/noAwaitInLoops: one request at a time, each checked on its own
+          expectError(await send(deps, method, path), 404, "not_found", "There is no such path.");
+        }
+        continue;
+      }
+      pageFiles += 1;
+      const post = await send(deps, "POST", path);
+      expectError(post, 405, "method_not_allowed", "This path accepts only GET.");
+      assert.equal(post.headers.get("Allow"), "GET");
+      if (pathname !== "/css/frame.css") {
+        expectError(await send(deps, "GET", path), 404, "not_found", "There is no such path.");
+      }
+    }
+    assert.ok(pageFiles > 100 && PATHS_TO_TRY.length > 2000, `${pageFiles} of ${PATHS_TO_TRY.length}`);
   });
 
   it("Routes a page file by shared/page-files.ts, the list the build writes from", () => {

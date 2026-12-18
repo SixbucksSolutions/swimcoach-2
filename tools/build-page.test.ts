@@ -84,7 +84,7 @@ describe("buildPage", () => {
     assert.doesNotMatch(html, /\.woff2/u);
   });
 
-  it("preloads every module the page loads, by its version, and every module of the page is loaded", () => {
+  it("preloads every module the page loads, by its version, and writes no other module", () => {
     const { imports } = JSON.parse(/<script type="importmap">(.+?)<\/script>/u.exec(html)?.[1] ?? "{}") as {
       imports: Record<string, string>;
     };
@@ -103,10 +103,10 @@ describe("buildPage", () => {
       const { path } = split(url);
       assert.equal(imports[path] ?? Object.values(imports).find((mapped) => split(mapped).path === path), url, path);
     }
-    const pageModules = files(join(out, "js/page")).map((file) => `/${relative(out, file).replaceAll("\\", "/")}`);
-    const vendor = files(join(out, "js/vendor")).map((file) => `/${relative(out, file).replaceAll("\\", "/")}`);
-    for (const path of [...pageModules, ...vendor]) {
-      assert.ok(graph.includes(path), `${path} is built, but the page never loads it.`);
+    const built = files(join(out, "js")).map((file) => `/${relative(out, file).replaceAll("\\", "/")}`);
+    assert.deepEqual([...built].sort(), [...graph].sort(), "The build writes exactly the modules the page loads.");
+    for (const unloaded of ["config", "page-files", "report-rules"]) {
+      assert.ok(!built.includes(`/js/shared/${unloaded}.js`), `shared/${unloaded}.ts is not the page's.`);
     }
   });
 
