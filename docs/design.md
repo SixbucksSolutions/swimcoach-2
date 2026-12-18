@@ -1127,8 +1127,9 @@ body
 - **A poll that changes nothing on screen replaces nothing** (`page-hooks.md`). Every part draws with keyed
   elements and passes Preact values that compare equal when nothing changed, so that Preact writes nothing. T01-S03
   proves Preact can.
-- **Every style sheet is loaded at start** by `index.html`, one per part (`page/<part>/<part>.css`), so that an open
-  page never mixes the files of two releases (UX-268). T02-S06 makes each part's sheet, empty but for the frame's.
+- **Every style sheet is loaded at start** by `index.html`, one for each part that has one (`page/<part>/<part>.css`),
+  so that an open page never mixes the files of two releases (UX-268). T02-S06 made each part's sheet, empty but for
+  the frame's; T06-S02 removed the two that stayed empty, `awake`'s and `motion`'s.
 
 **The Preact proof's rules bind every page part** (`docs/proofs/preact.md`, "What the page stories MUST know"):
 
@@ -1302,11 +1303,27 @@ Lint and format are the repository card's choice, and every part follows them.
   `node_modules`.
 - **The page is not bundled.** `tools/build-page.ts` runs `tsc -p page --noEmit false --composite false --declaration
   false --rootDir . --tsBuildInfoFile null --outDir dist/page/js` to write one `.js` module for each source file into
-  `dist/page/js/page/` and `dist/page/js/shared/`, copies `page/static/` and each part's style sheet into
-  `dist/page/`, the typeface from `third_party/inter/` to `dist/page/fonts/`, and Preact's own ES module files to
-  `dist/page/js/vendor/`. `index.html` holds an import map from `preact`, `preact/hooks` and `preact/jsx-runtime` to
-  those files, and loads `/js/page/main.js` as a module, which imports every other module at start (UX-268). Every
-  path is on the page's own origin (`page-hooks.md`, "Where it is").
+  `dist/page/js/page/` and `dist/page/js/shared/`, copies `page/static/` and each part's style sheet, for the parts that
+  have one, into `dist/page/`, the typeface from `third_party/inter/` to `dist/page/fonts/`, and Preact's own ES module
+  files to `dist/page/js/vendor/`. `index.html` holds an import map from `preact`, `preact/hooks` and
+  `preact/jsx-runtime` to those files, and loads `/js/page/main.js` as a module, which imports every other module at
+  start (UX-268). Every path is on the page's own origin (`page-hooks.md`, "Where it is").
+- **The page's paths are named once, in `shared/page-files.ts`:** the forms of a page file's path (section 2.6), the
+  typeface's one file and `index.html`. The Worker's `routeOf` answers a page file by that list, and the build MUST
+  fail when it writes any file but `index.html` that the list does not take, so that a file the build writes is never
+  a `404`. A style sheet MUST name the typeface by its path there, `/fonts/InterVariable-latin.woff2`; the build fails
+  when none does.
+- **`index.html` preloads what the page loads**, so that the browser asks for every module at once instead of one
+  import at a time: a `<link rel="modulepreload">` for each module `main.js` imports, directly or not, found by
+  reading the built modules' static imports (the build fails on a dynamic one), and a `<link rel="preload">` for the
+  typeface, which the page waits for before it reveals itself (UX-247).
+- **Every preloaded file MUST be asked for by its version**, `<path>?v=<the first 16 hexadecimal digits of the
+  SHA-256 of its bytes>`: the module script's `src`, an import map entry for every other module, each preload, and the
+  typeface's `url()` in the built style sheets. WebKit runs a preloaded module or font that it already holds on a
+  reload without asking the server, so a plain path would let a load after a release run the last release's files
+  (measured 2026-12-18 by localswim #0146, [`docs/proofs/real-address.md`](proofs/real-address.md), "Fewer round
+  trips"). `index.html` is asked for on every load and names each version, so a load after a release gets that
+  release's files, as UX-268 asks. The paths stay those of section 2.6: the Worker routes by the path alone.
 - **The Worker is bundled by Wrangler**, when it runs locally and when it deploys, as every Worker is. No other
   bundler is used.
 - **`dist/page` is what both the Worker and the browser suite serve.** The suite's `--local dist/page` reads the same

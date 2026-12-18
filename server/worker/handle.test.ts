@@ -1,11 +1,10 @@
 // The api part's own tests (docs/design.md section 4.4): handle with a fake board, access check and assets. The order
 // of checks, every error and its words, Allow, Cache-Control, the page's files and the test clock switch.
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
 import { describe, it } from "node:test";
 import type { Report, StateBody, StopRequest } from "../../shared/contract.ts";
 import { REPORT_PATH, STATE_PATH, STOP_PATH } from "../../shared/contract.ts";
+import { FONT_PATH, isPageFile } from "../../shared/page-files.ts";
 import type { AccessCheck } from "../access/api.ts";
 import type { ReportOutcome, StopOutcome } from "../store/api.ts";
 import type { BoardPort, Deps } from "./api.ts";
@@ -281,34 +280,10 @@ describe("Paths and methods (api.md 1, 3, 7)", () => {
     }
   });
 
-  it("Routes every page file the sources make, so that no form is narrower than the build", () => {
-    const root = join(import.meta.dirname, "..", "..");
-    const files = (folder: string): string[] =>
-      readdirSync(join(root, folder), { recursive: true, encoding: "utf8" }).map((file) =>
-        join(folder, file).split(sep).join("/"),
-      );
-    const made = [
-      ...files("page")
-        .filter((file) => /\.tsx?$/u.test(file) && !/\.test(?:-support)?\.tsx?$/u.test(file))
-        .map((file) => `/js/${file.replace(/\.tsx?$/u, ".js")}`),
-      ...files("shared")
-        .filter((file) => file.endsWith(".ts") && !/\.test(?:-support)?\.ts$/u.test(file))
-        .map((file) => `/js/${file.replace(/\.ts$/u, ".js")}`),
-      ...files("page")
-        .filter((file) => /^page\/([^/]+)\/\1\.css$/u.test(file))
-        .map((file) => `/css/${relative("page", file).split("/")[0] ?? ""}.css`),
-      ...files("page/static/icons").map((file) => `/icons/${relative("page/static/icons", file)}`),
-      "/icons/swimcoach-512.png",
-      "/js/vendor/preact.js",
-      "/js/vendor/preact-hooks.js",
-      "/js/vendor/preact-jsx-runtime.js",
-      ...files("third_party/inter")
-        .filter((file) => file.endsWith(".woff2"))
-        .map((file) => `/fonts/${relative("third_party/inter", file)}`),
-    ];
-    assert.ok(made.includes("/js/page/main.js") && made.includes("/css/frame.css") && made.length > 20);
-    for (const path of made) {
-      assert.equal(routeOf(path), "page_file", path);
+  it("Routes a page file by shared/page-files.ts, the list the build writes from", () => {
+    assert.equal(routeOf(FONT_PATH), "page_file");
+    for (const path of ["/css/frame.css", "/js/page/main.js", "/css/kit2.css", "/js/page/slotMath.js", "/index.html"]) {
+      assert.equal(routeOf(path) === "page_file", isPageFile(path), path);
     }
   });
 
