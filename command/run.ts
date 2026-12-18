@@ -109,7 +109,7 @@ async function readReport(io: CommandIo, file: string): Promise<Read> {
   let text: string;
   try {
     // The decoder drops one byte order mark, and one more is dropped here, as 1.0 does.
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^﻿/u, "");
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/u, "");
   } catch {
     return { ok: false, message: `The report from ${name} is not valid UTF-8.` };
   }

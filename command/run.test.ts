@@ -134,6 +134,10 @@ describe("parsing, in Commander's words", () => {
   test("the three value checks", async () => {
     const cases: [string[], string][] = [
       [["-p", "-x"], "argument '-x' is invalid. It looks like a flag, not a value."],
+      [["-p", "-P"], "argument '-P' is invalid. It looks like a flag, not a value."],
+      [["-p", "-Z"], "argument '-Z' is invalid. It looks like a flag, not a value."],
+      [["-p", "--"], "argument '--' is invalid. It looks like a flag, not a value."],
+      [["-p", "--x"], "argument '--x' is invalid. It looks like a flag, not a value."],
       [["-p", "--json"], "argument '--json' is invalid. It looks like a flag, not a value."],
       [["-p=FGA"], "argument '=FGA' is invalid. A value cannot start with an equals sign (-p=FGA reads as =FGA)."],
       [["-p", "a", "--project", "a"], "argument 'a' is invalid. The flag is given twice."],
@@ -154,6 +158,120 @@ describe("parsing, in Commander's words", () => {
   test("switches given twice mean what they mean once", async () => {
     const ran = await run(["stop", "-p", "a", "-m", "b", "-nn", "--dry-run", "-j", "-j"]);
     assert.deepEqual([ran.code, ran.sent.length], [0, 0]);
+  });
+
+  test("an unknown name gets no suggestion, as 1.0's does not", async () => {
+    const cases: [string[], string][] = [
+      [["report", ...FLAGS, "--projet", "x"], "Unknown option '--projet'\n"],
+      [["report", ...FLAGS, "--agnet", "x"], "Unknown option '--agnet'\n"],
+      [["report", ...FLAGS, "--dry-rn"], "Unknown option '--dry-rn'\n"],
+      [["reprot"], "Unknown command 'reprot'\n"],
+    ];
+    for (const [argv, words] of cases) {
+      const ran = await run(argv);
+      assert.deepEqual([ran.code, ran.stderr], [2, words]);
+    }
+  });
+
+  test("--file cannot be given with any field flag, --needs-me and --agent included", async () => {
+    const cases: [string[], string][] = [
+      [["-q", "Do it."], "-q, --needs-me <sentence>"],
+      [["--needs-me", "Do it."], "-q, --needs-me <sentence>"],
+      [["-a", "claude"], "-a, --agent <codex|claude>"],
+      [["--agent", "codex"], "-a, --agent <codex|claude>"],
+      [["-u", "1"], "-u, --active-hours <hours>"],
+      [["-d", "1"], "-d, --completed <n>"],
+    ];
+    for (const [flags, option] of cases) {
+      const ran = await run(["report", "-f", "r.json", ...flags, "-n"], { files: { "r.json": JSON.stringify(BODY) } });
+      assert.deepEqual([ran.code, ran.stderr], [2, `Option '-f, --file <path|->' cannot be used with option '${option}'\n`]);
+    }
+  });
+
+  test("the help texts are 1.0's, line for line", async () => {
+    const EXIT_CODES =
+      "Exit codes: 0 success, 1 unexpected failure, 2 usage or validation error, 3 not tracked, " +
+      "4 refused by the server, 5 authentication failed, 6 config file problem, 7 server unreachable or failed.";
+    const COMMON = [
+      "Read this config file instead of the default",
+      "Validate and print the JSON body; send nothing and read no config",
+      "Print the server's JSON response instead of the one-line summary",
+      "Show help for this command",
+    ];
+    const root = [
+      "Usage: swimcoach [options] [command]",
+      "",
+      "Put a milestone's status on Terry's phone.",
+      "",
+      "Options:",
+      "  -v, --version     Print the version",
+      "  -h, --help        Show help",
+      "",
+      "Commands:",
+      "  report [options]  Send one complete status report",
+      "  stop [options]    Stop tracking one milestone and delete its history",
+      "  help [command]    Show help for a command",
+      "",
+      EXIT_CODES,
+      "",
+    ];
+    const report = [
+      "Usage: swimcoach report [options]",
+      "",
+      "Send one complete status report",
+      "",
+      "Options:",
+      "  -a, --agent <codex|claude>  The agent sending the report",
+      "  -p, --project <name>        The project, 1 to 64 characters",
+      "  -m, --milestone <name>      The milestone, 1 to 32 characters",
+      "  -u, --active-hours <hours>  Hours of agent time used so far, 0 to 168",
+      "  -b, --cap-hours <hours>     The time budget in hours, over 0 and at most 168",
+      "  -w, --ready-for-work <n>    Cards in Ready For Work, 0 to 999",
+      "  -i, --in-progress <n>       Cards in In progress, 0 to 999",
+      "  -t, --needs-terry <n>       Cards in Needs Terry, 0 to 999",
+      "  -r, --ready-for-review <n>  Cards in Ready For Review, 0 to 999",
+      "  -d, --completed <n>         Cards in Completed, 0 to 999",
+      "  -q, --needs-me <sentence>   Optional. One sentence of 1 to 200 characters: what Terry must do",
+      "  -f, --file <path|->         Read the whole report as JSON from a file, or - for standard input",
+      `  -c, --config <path>         ${COMMON[0]}`,
+      `  -n, --dry-run               ${COMMON[1]}`,
+      `  -j, --json                  ${COMMON[2]}`,
+      `  -h, --help                  ${COMMON[3]}`,
+      "",
+      "Give EITHER --file OR every field flag except --needs-me.",
+      "Every report is complete: no flag has a default.",
+      "Lane counts are whole numbers.",
+      "Leave --needs-me out when there is no ask.",
+      "",
+    ];
+    const stop = [
+      "Usage: swimcoach stop [options]",
+      "",
+      "Stop tracking one milestone and delete its history",
+      "",
+      "Options:",
+      "  -p, --project <name>    The project, 1 to 64 characters",
+      "  -m, --milestone <name>  The milestone, 1 to 32 characters",
+      `  -c, --config <path>     ${COMMON[0]}`,
+      `  -n, --dry-run           ${COMMON[1]}`,
+      `  -j, --json              ${COMMON[2]}`,
+      `  -h, --help              ${COMMON[3]}`,
+      "",
+      "Run it only after Terry says the milestone is complete.",
+      "A milestone that is not tracked exits 3.",
+      "",
+    ];
+    const cases: [string[][], string[]][] = [
+      [[["help"], ["--help"], ["-h"]], root],
+      [[["help", "report"], ["report", "--help"], ["report", "-h"]], report],
+      [[["help", "stop"], ["stop", "--help"], ["stop", "-h"]], stop],
+    ];
+    for (const [argvs, lines] of cases) {
+      for (const argv of argvs) {
+        const ran = await run(argv);
+        assert.deepEqual([ran.code, ran.stdout.split("\n"), ran.stderr], [0, lines, ""], argv.join(" "));
+      }
+    }
   });
 });
 
@@ -195,6 +313,26 @@ describe("report", () => {
     const ran = await run(["report", ...flags, "-n"]);
     const printed = JSON.parse(ran.stdout) as typeof BODY;
     assert.deepEqual([printed.active_hours, printed.lanes.ready_for_work], [7.5, 0]);
+  });
+
+  test("hours are digits, or digits, a point and digits; anything else is not a number of hours", async () => {
+    for (const value of ["5.", ".5", "1e1", "+1", " 1", "1 "]) {
+      const flags = [...FLAGS];
+      flags[7] = value;
+      const ran = await run(["report", ...flags, "-n"]);
+      assert.deepEqual(
+        [ran.code, ran.stderr],
+        [
+          2,
+          'The request is invalid, so nothing was sent.\nProblem with --active-hours: The field "active_hours" must be a number of hours.\n',
+        ],
+        JSON.stringify(value),
+      );
+    }
+    const flags = [...FLAGS];
+    flags[7] = "5.0";
+    const ran = await run(["report", ...flags, "-n"]);
+    assert.equal((JSON.parse(ran.stdout) as typeof BODY).active_hours, 5);
   });
 
   test("--dry-run prints the body, reads no config file and sends nothing", async () => {
@@ -352,6 +490,14 @@ describe("the answer", () => {
       assert.equal(code, 7);
       assert.match(stderr, /^The server answered 20[01] with a response that is not this contract's JSON\.\n$/u);
     }
+    for (const ok of [undefined, false, 1, "true"]) {
+      const [code, stdout, stderr] = await answered(json(200, { ok, project: "FGA", milestone: "M13" }));
+      assert.deepEqual(
+        [code, stdout, stderr],
+        [7, "", "The server answered 200 with a response that is not this contract's JSON.\n"],
+        `ok: ${String(ok)}`,
+      );
+    }
     const reportShape = json(200, { ok: true, project: "FGA", milestone: "T04", added: "yes" });
     assert.equal((await answered(reportShape, ["report", ...FLAGS]))[0], 7);
   });
@@ -368,6 +514,18 @@ describe("the answer", () => {
       "",
       "The server refused the request (400 invalid_report).\nNo.\nProblem with --cap-hours: First.\nProblem at the body: Whole.\n",
     ]);
+    for (const [status, error] of [
+      [400, "not_tracked"],
+      [409, "not_tracked"],
+      [404, "not_found"],
+      [404, "bad_request"],
+    ] as const) {
+      assert.deepEqual(
+        await answered(json(status, { ok: false, error, message: "M." })),
+        [4, "", `The server refused the request (${String(status)} ${error}).\nM.\n`],
+        `${String(status)} ${error}`,
+      );
+    }
     const fromFile = await run(["report", "-f", "r.json"], {
       files: { "r.json": JSON.stringify(BODY) },
       answer: json(400, { ok: false, error: "invalid_report", message: "No.", problems }),
@@ -378,6 +536,23 @@ describe("the answer", () => {
   test("a 4xx that is not the contract's error shape exits 7", async () => {
     for (const body of [{}, [], { error: "x", message: "m" }, { ok: false, error: 404 }, { ok: true, error: "x" }]) {
       assert.equal((await answered(json(400, body)))[0], 7);
+    }
+  });
+
+  test("every status from 300 to 399 is a redirect, and 400 to 499 a refusal", async () => {
+    for (const status of [300, 309, 399]) {
+      assert.deepEqual(
+        await answered(json(status, { ok: false, error: "x", message: "M." })),
+        [5, "", `Authentication failed: the server redirected (${String(status)}) to an interactive login.\n${LOGIN}\n`],
+        String(status),
+      );
+    }
+    for (const status of [400, 499]) {
+      assert.deepEqual(
+        await answered(json(status, { ok: false, error: "x", message: "M." })),
+        [4, "", `The server refused the request (${String(status)} x).\nM.\n`],
+        String(status),
+      );
     }
   });
 
@@ -401,6 +576,13 @@ describe("the answer", () => {
   });
 
   test("a 5xx in the contract's shape, and one that is not", async () => {
+    for (const status of [500, 599]) {
+      assert.deepEqual(
+        await answered(json(status, { ok: false, error: "x", message: "M." })),
+        [7, "", `M.\nThe server answered ${String(status)} (x).\n`],
+        String(status),
+      );
+    }
     assert.deepEqual(await answered(json(503, { ok: false, error: "internal", message: "Busy." })), [
       7,
       "",

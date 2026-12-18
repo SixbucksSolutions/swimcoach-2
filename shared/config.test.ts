@@ -24,11 +24,11 @@ describe("readConfig", () => {
   });
 
   test("up to two leading byte order marks are read; a third, or one after whitespace, is not valid JSON", () => {
-    for (const marks of ["﻿", "﻿﻿"]) {
+    for (const marks of ["\uFEFF", "\uFEFF\uFEFF"]) {
       assert.equal(readConfig(bytes(`${marks}${JSON.stringify(GOOD)}`)).ok, true, JSON.stringify(marks));
     }
-    assert.deepEqual(problemOf(`﻿﻿﻿${JSON.stringify(GOOD)}`), { kind: "not_json" });
-    assert.deepEqual(problemOf(`﻿ ﻿${JSON.stringify(GOOD)}`), { kind: "not_json" });
+    assert.deepEqual(problemOf(`\uFEFF\uFEFF\uFEFF${JSON.stringify(GOOD)}`), { kind: "not_json" });
+    assert.deepEqual(problemOf(`\uFEFF \uFEFF${JSON.stringify(GOOD)}`), { kind: "not_json" });
   });
 
   test("a file that cannot be read, is not UTF-8, not JSON or not an object", () => {

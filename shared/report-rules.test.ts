@@ -77,7 +77,7 @@ describe("checkReport refuses each rule in 1.0's words", () => {
     ],
     [
       "a byte order mark at a name's start",
-      { ...REPORT, milestone: "﻿T04" },
+      { ...REPORT, milestone: "\uFEFFT04" },
       ['/milestone: The field "milestone" must not start or end with whitespace; the server does not trim names.'],
     ],
     [
@@ -154,7 +154,7 @@ describe("checkReport accepts", () => {
       cap_hours: 168,
       active_hours: 0,
       milestone: "\u{1F3CA}".repeat(32),
-      project: "a​b﻿c　d",
+      project: "a\u200Bb\uFEFFc\u3000d",
       agent: "claude",
     };
     const checked = checkReport(body);
@@ -197,6 +197,82 @@ describe("checkStop", () => {
     ]);
     assert.deepEqual(refusals({ project: "a" }, checkStop), [': Required field "milestone" is missing.']);
     assert.deepEqual(refusals([], checkStop), [": The body must be a JSON object."]);
+  });
+
+  test("refuses needs_me and agent, which only a report carries, as 1.0's server does", () => {
+    for (const [field, value] of [
+      ["needs_me", "Do it."],
+      ["needs_me", null],
+      ["agent", "claude"],
+    ] as const) {
+      assert.deepEqual(refusals({ project: "a", milestone: "b", [field]: value }, checkStop), [
+        `/${field}: Unknown field "${field}".`,
+      ]);
+    }
+  });
+
+  test("checks the project, then the milestone, as 1.0's server does", () => {
+    assert.deepEqual(refusals({ project: "", milestone: " M" }, checkStop), [
+      '/project: The field "project" must not be empty.',
+      '/milestone: The field "milestone" must not start or end with whitespace; the server does not trim names.',
+    ]);
+    assert.deepEqual(refusals({ project: "a\r", milestone: "\u001fb" }, checkStop), [
+      '/project: The field "project" must not start or end with whitespace; the server does not trim names.',
+      '/project: The field "project" contains the control character or line break U+000D.',
+      '/milestone: The field "milestone" contains the control character or line break U+001F.',
+    ]);
+  });
+});
+
+/**
+ * Edges the generated set cannot see, because a body refused for two reasons or one has the same verdict. Each
+ * expectation is 1.0's, from its command's --dry-run on the same body.
+ */
+describe("checkReport words and orders what the verdict alone does not show", () => {
+  const EDGE = "must not start or end with whitespace; the server does not trim names.";
+  test("each whitespace control character at a name's edge is both whitespace and a control character", () => {
+    for (const [name, code] of [
+      ["FGA\r", "000D"],
+      ["\rFGA", "000D"],
+      ["FGA\n", "000A"],
+      ["FGA\u000b", "000B"],
+      ["FGA\u000c", "000C"],
+      ["\tFGA", "0009"],
+    ] as const) {
+      assert.deepEqual(refusals({ ...REPORT, project: name }), [
+        `/project: The field "project" ${EDGE}`,
+        `/project: The field "project" contains the control character or line break U+${code}.`,
+      ]);
+    }
+  });
+
+  test("a control character's code point is four upper-case hex digits", () => {
+    for (const [name, code] of [
+      ["F\u001fGA", "001F"],
+      ["F\u001bGA", "001B"],
+      ["F\u007fGA", "007F"],
+      ["F\u009fGA", "009F"],
+      ["F\u2028GA", "2028"],
+    ] as const) {
+      assert.deepEqual(refusals({ ...REPORT, project: name }), [
+        `/project: The field "project" contains the control character or line break U+${code}.`,
+      ]);
+    }
+  });
+
+  test("the project's problems come before the milestone's", () => {
+    assert.deepEqual(refusals({ ...REPORT, project: "", milestone: " M" }), [
+      '/project: The field "project" must not be empty.',
+      `/milestone: The field "milestone" ${EDGE}`,
+    ]);
+    assert.deepEqual(refusals({ ...REPORT, project: "p".repeat(65), milestone: "m".repeat(33) }), [
+      '/project: The field "project" is 65 characters; the limit is 64.',
+      '/milestone: The field "milestone" is 33 characters; the limit is 32.',
+    ]);
+    assert.deepEqual(refusals({ ...REPORT, project: "FGA ", milestone: "\u001f" }), [
+      `/project: The field "project" ${EDGE}`,
+      '/milestone: The field "milestone" contains the control character or line break U+001F.',
+    ]);
   });
 });
 
