@@ -40,11 +40,10 @@ test clock on only for the exact value `on`, and every other value means product
 run here as they would there. Step 5 checks that the switch is off before the suite runs. The architect agreed to
 this on 2026-12-18.
 
-**The flag is a one-off, for this run alone.** No later deploy SHOULD pass it. Once this run has deployed, the live
+**The flag is a one-off, for this run alone.** No later deploy SHOULD pass it. While 2.0 is deployed, the live
 version record of `swimcoach-test` differs from `wrangler.jsonc`'s `env.test` in **one var, `SWIMCOACH_TEST_CLOCK`**:
-`off` in the record, `on` in the file. That difference comes from this run. It is not drift. The next deploy from
-the file, turn 5's (#0139), puts `on` back. [The next check against the live record](#the-next-check-against-the-live-record)
-says what that check expects.
+`off` in the record, `on` in the file. That difference comes from this run, and is not drift. Step 7 puts 1.0 back at
+the end of every run, so the difference goes with it.
 
 ## The rules of this run
 
@@ -73,8 +72,9 @@ says what that check expects.
   read with `type`, and the warning is reported with it.
 - **Nothing else SHOULD use `swimcoach-test` during the run.** The architect confirms that no suite is pointed at it
   before the keeper starts.
-- **Once step 4 has deployed, the run ends with 2.0 passing or with 1.0 back.** If any step from 4 on fails, follow
-  [Putting 1.0 back](#putting-10-back) and nothing else.
+- **Once step 4 has deployed, every run ends with 1.0 back, pass or fail.** 2.0 sits on `swimcoach-test` only for
+  the minutes of the run (step 7, and [What is left](#what-is-left-on-swimcoach-test-afterwards) says why). If any
+  step from 4 on fails, follow [Putting 1.0 back](#putting-10-back) at once and nothing else.
 - **No secret, account ID, address or version ID goes into the report.** Step 5's probe and the suite read
   `cli-test.json` themselves and never print it. Before sending output, remove the `workers.dev` address and every
   version ID from it, and write `<removed>` where each was.
@@ -200,7 +200,7 @@ node -e "const fs=process.getBuiltinModule('fs');const w=JSON.parse(fs.readFileS
 ## 3a. Watch the Worker's log, in a second window
 
 After step 3 has passed, and just before step 4, open a second cmd window and start the log. Leave it running until
-step 6 has ended, or until [Putting 1.0 back](#putting-10-back) has run:
+step 7 has put 1.0 back:
 
 ```bat
 set "CLONE=%TEMP%\swimcoach-2-0137"
@@ -317,10 +317,20 @@ MAY draw `✔` and `ℹ` as other characters; the counts and the exit status are
 
 - **The tier writes only projects named `zz acceptance <run>`**, never sends `needs_me`, never makes a card red, and
   ends by stopping every `zz acceptance` milestone still listed (`acceptance/README.md`). It needs no other cleanup.
-- **If any case fails, MUST NOT run it again to get a pass.** Keep `6-api-clock-free.txt`, go to
-  [Putting 1.0 back](#putting-10-back), and report it.
+- **If any case fails, MUST NOT run it again to get a pass.** Keep `6-api-clock-free.txt`, and go on to step 7.
 
-## 7. Report
+## 7. Put 1.0 back, pass or fail
+
+**Whatever step 6 showed, put 1.0 back now** by [Putting 1.0 back](#putting-10-back), in the first window, and run
+step 2's probe once more, as it says. If 1.0 has already been put back because an earlier step failed, that is this
+step. Then end the log of step 3a with Ctrl+C.
+
+- 1.0's board object sets a daily alarm, and while 2.0 is deployed it could wake under 2.0's class
+  ([What is left](#what-is-left-on-swimcoach-test-afterwards)). So 2.0 MUST NOT stay on `swimcoach-test` after
+  the run. Turn 5 (#0139) deploys 2.0 there again.
+- Expected: `8-status.txt` shows `%BEFORE%` alone at 100%, and the probe's `State:` reads as it did in step 2.
+
+## 8. Report
 
 Send the architect, as text, with every address and version ID removed:
 
@@ -333,8 +343,10 @@ Send the architect, as text, with every address and version ID removed:
 - From `tail.txt`, with what step 3a says removed: every entry with a `500`, an exception, an error or
   `The request failed unexpectedly.`, whole; the time of each time the tail ended by itself; and how many entries
   there are in all.
-- Any step that did not do what this document expects, and what was done about it, with
-  [Putting 1.0 back](#putting-10-back)'s output if it ran.
+- **Step 7's rollback, which is part of the run:** the `echo Before:` and `wrangler exit` lines, the whole of
+  `8-rollback.txt` and `8-status.txt`, and of `8-versions-deploy.txt` if it ran, and the probe's lines after it,
+  with the time each ran.
+- Any step that did not do what this document expects, and what was done about it.
 
 **Keep the clone and `%REC%` until the architect has the results and says the run is done.** Every `%WR%` line,
 those of [Putting 1.0 back](#putting-10-back) included, runs in the clone. Then remove the clone with `cd /d %TEMP%`
@@ -343,37 +355,26 @@ does, and `cd /d "%CLONE%"`, before any `%WR%` line.
 
 ## What is left on `swimcoach-test` afterwards
 
-**After a pass, 2.0 stays on `swimcoach-test`, with its test clock off.** The plan's turn 5 (#0139) deploys the
-finished page there from `wrangler.jsonc` as it stands, over this one, which turns the test clock back on. Until then:
+**After every run, pass or fail, `swimcoach-test` is 1.0 at `%BEFORE%`, as step 2 found it.** 2.0 is on it only
+for the minutes between step 4 and step 7. The plan's turn 5 (#0139) deploys the finished page there from
+`wrangler.jsonc` as it stands.
 
-- `swimcoach-test` answers with 2.0, at `/api/2026-12-15`, as production would. A suite's `full` tier MUST NOT be
-  pointed at it before turn 5: it fails on `400 test_clock_disabled`, as designed.
-- 2.0's own board object, `swimcoach-2.0-board`, holds nothing: the tier stopped what it wrote.
+- `swimcoach-test` answers with 1.0 again, as in step 2. Its live record is 1.0's, so the `off` of this run's flag
+  is no longer there.
+- 2.0's own board object, `swimcoach-2.0-board`, stays in the namespace. After a pass it holds nothing, since the
+  tier stopped what it wrote; after a failure, at most what the suite wrote before it stopped. 1.0 never opens it.
 - **2.0 never opens 1.0's board object, or the swap proof's** (design 2.6). `swimcoach-test`'s 1.0 board object MAY
   still hold state from 1.0's earlier runs. 2.0 uses its own object, so the 41 cases see none of it.
-- **That is not yet a promise that 1.0's objects are untouched.** While 2.0 is deployed, every object of the `Board`
-  class runs 2.0's class whenever it wakes, 1.0's included: by an alarm, for example. What 2.0's class then does to
-  an object of 1.0's is not known yet, and the architect is finding out (2026-12-18).
-- `%BEFORE%`, 1.0's version, stays in the Worker's versions, and [Putting 1.0 back](#putting-10-back) restores it at
-  any time. The keeper keeps its ID in its records.
-
-**After a failure, 1.0 is back at `%BEFORE%`**, and `swimcoach-test` runs what it ran before step 4. 2.0's board
-object holds at most what the suite wrote before it stopped. Any of 1.0's objects that woke while 2.0 was deployed
-ran 2.0's class, as above.
+- **But 1.0's board object sets a daily alarm**, so in the minutes 2.0 is deployed it could wake under 2.0's class,
+  as every object of the `Board` class does while 2.0 is deployed. What 2.0's class would then do to it is a
+  question for turn 8 (the architect, 2026-12-18). This run keeps that window short.
 
 ## The next check against the live record
 
-**After a pass, the next deploy to `swimcoach-test` MUST still check `env.test` against the live version record
-first** (design 4.2), as step 3 does. Turn 5's (#0139) is expected to be that deploy. It MUST expect exactly one
-difference, which this run made:
-
-| What | The live record shows | `env.test` says | Then |
-| --- | --- | --- | --- |
-| `SWIMCOACH_TEST_CLOCK` | `off` | `on` | Expected. The deploy from the file puts `on` back, and its new version record MUST show `on` |
-
-Every other row of step 3's table MUST match as it did in this run, with `compatibility_date` `2026-12-16` in the
-record. **Any other difference is drift.** Stop, and tell the architect. If the run failed and 1.0 was put back, step
-3's table applies as it stands.
+**The next deploy to `swimcoach-test` MUST check `env.test` against the live version record first** (design 4.2),
+as step 3 does. Turn 5's (#0139) is expected to be that deploy. Since step 7 puts 1.0 back, the record it reads is
+1.0's at `%BEFORE%`, and **step 3's table applies as it stands**, with no difference expected from this run. Any
+other difference is drift: stop, and tell the architect.
 
 ## Putting 1.0 back
 
