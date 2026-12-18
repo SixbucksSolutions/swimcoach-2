@@ -29,8 +29,11 @@ export function hasNewAsk(last: ReadonlySet<string>, next: ReadonlySet<string>):
   return false;
 }
 
-/** The tab's title: "swimcoach", with "(n) " before it while n milestones ask for Terry now (UX-245). */
+/**
+ * The tab's title: "swimcoach", with "(n) " before it while n milestones ask for Terry now (UX-245). It counts the
+ * asks of asksOf(), the one definition of what asks now: each milestone holds one ask at most.
+ */
 export function titleFor(body: StateBody | null): string {
-  const asking = body === null ? 0 : body.milestones.filter((m) => m.color === "red").length;
+  const asking = body === null ? 0 : asksOf(body).size;
   return asking > 0 ? `(${asking}) ${TITLE}` : TITLE;
 }

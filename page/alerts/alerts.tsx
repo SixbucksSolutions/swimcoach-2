@@ -6,10 +6,17 @@ import type { PageApi } from "../frame/api.ts";
 import { OVERVIEW } from "../frame/api.ts";
 import type { Alerts } from "./api.ts";
 import { asksOf, hasNewAsk, titleFor } from "./asks.ts";
-import { BELL_LABEL, type BellLook, type BellState, bellLook, FIRST_BELL, soundCame, tapBell } from "./bell.ts";
+import {
+  BELL_LABEL,
+  type BellLook,
+  type BellState,
+  bellLook,
+  FIRST_BELL,
+  soundCame,
+  tapBell,
+  tapElsewhere,
+} from "./bell.ts";
 import { buzz, playChime } from "./chime.ts";
-
-const MS_PER_SECOND = 1000;
 
 /** The bell's strokes on a 24 unit grid: the bell, its clapper, and the slash that only the off bell has. */
 const BELL_PATH = "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9";
@@ -115,7 +122,8 @@ export function createAlerts(page: PageApi): Alerts {
   }
 
   function tap(): void {
-    const tapped = tapBell(bell, live(), page.now() * MS_PER_SECOND);
+    // A local interval between two of the viewer's own taps, so performance.now(), not the board's time (design 3.1).
+    const tapped = tapBell(bell, live(), performance.now());
     bell = tapped.state;
     if (tapped.ask) {
       askForSound();
@@ -145,6 +153,7 @@ export function createAlerts(page: PageApi): Alerts {
         return;
       }
     }
+    bell = tapElsewhere(bell);
     askForSound();
   });
   setTitle(page.board());

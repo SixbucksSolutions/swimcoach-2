@@ -7,7 +7,10 @@ export const BELL_WAIT_MS = 1500;
 export interface BellState {
   /** Alerts on or off. On at every load, and never stored (UX-222). */
   readonly on: boolean;
-  /** When a tap on the dimmed bell first asked for sound, in ms of the page's clock, or null (UX-224). */
+  /**
+   * When a tap on the bell first asked for sound and none came, in ms of performance.now(), or null (UX-224). The
+   * tap that turns the off bell on counts, as does the first tap on the dimmed bell.
+   */
   readonly askedAt: number | null;
   /** A tap on the dimmed bell asked for sound, and the chime that confirms it plays once sound is live (UX-224). */
   readonly confirm: boolean;
@@ -38,12 +41,13 @@ export interface BellTap {
 }
 
 /**
- * A tap on the bell. The off bell turns Alerts on; the full-strength on bell turns them off; the dimmed bell asks for
- * sound and never turns them off, unless it is still dimmed 1.5 s after the first tap on it that asked (UX-224).
+ * A tap on the bell. The off bell turns Alerts on and asks for sound; the full-strength on bell turns them off; the
+ * dimmed bell asks for sound and never turns them off, unless it is still dimmed 1.5 s after the first tap on the bell
+ * that asked (UX-224).
  */
 export function tapBell(state: BellState, live: boolean, nowMs: number): BellTap {
   if (!state.on) {
-    return { state: { on: true, askedAt: null, confirm: false }, ask: true };
+    return { state: { on: true, askedAt: live ? null : nowMs, confirm: false }, ask: true };
   }
   if (live) {
     return { state: { on: false, askedAt: null, confirm: false }, ask: false };
@@ -52,6 +56,14 @@ export function tapBell(state: BellState, live: boolean, nowMs: number): BellTap
     return { state: { on: false, askedAt: null, confirm: false }, ask: false };
   }
   return { state: { on: true, askedAt: state.askedAt ?? nowMs, confirm: true }, ask: true };
+}
+
+/**
+ * A tap or key anywhere but the bell. It asks for sound and plays nothing itself (UX-223): a confirming chime that a
+ * tap on the bell asked for, and that has not played, is over.
+ */
+export function tapElsewhere(state: BellState): BellState {
+  return state.confirm ? { ...state, confirm: false } : state;
 }
 
 export interface SoundCame {
