@@ -1,5 +1,6 @@
 // The board's storage: what a report and a stop do to the stored milestones and samples, and the 14-day clean-up
-// (contract/api.md 4.3, 4.4, 5, 9's 409 and 10; docs/design.md section 2.5).
+// (contract/api.md 4.3, 4.4, 5, 9's 409 and 10; docs/design.md section 2.5). What a report does is decided by
+// report-step.ts, a pure function; this file reads what it needs and applies what it decides.
 //
 // RFC 2119 keywords; the capitals are load-bearing.
 //
@@ -27,18 +28,16 @@
 //
 // This MUST NOT be "fixed" here alone: it is 1.0's behavior, kept on purpose. sql-node.test-support.ts stores text the
 // Durable Object's way, so the tests over node:sqlite see the same.
-import type { Agent, Lanes, Report, SampleResult, StopRequest } from "../../shared/contract.ts";
+import type { Agent, Report, StopRequest } from "../../shared/contract.ts";
 import { LANE_KEYS, milestoneKey } from "../../shared/contract.ts";
-import { finishedOf, lanesFrom, totalOf } from "../../shared/lanes.ts";
+import { lanesFrom } from "../../shared/lanes.ts";
 import type { MilestoneRecord, SampleRecord, TrackedMilestone } from "../records.ts";
 import type { ReportOutcome, Sql, SqlRow, SqlValue, StopOutcome } from "./api.ts";
 import { migrate } from "./migrations.ts";
+import { decideReport } from "./report-step.ts";
 
 /** Samples received more than this many seconds before `now` are deleted (api.md 10). */
 export const RETENTION_SECONDS = 14 * 24 * 60 * 60;
-
-/** A sample this close to the newest one, with the same picture, is a duplicate (api.md 4.4 step 5). */
-export const DUPLICATE_SECONDS = 60;
 
 /** The columns of sc2_milestones that the store reads and writes, the lanes in LANE_KEYS's order. */
 const MILESTONE_FIELDS = [
@@ -120,8 +119,23 @@ function toSample(row: SqlRow): SampleRecord {
   };
 }
 
-function lanesDiffer(before: Lanes, after: Lanes): boolean {
-  return LANE_KEYS.some((lane) => before[lane] !== after[lane]);
+/** The sc2_milestones row of `record`, stored under `key`. */
+function milestoneValues(key: string, record: MilestoneRecord): { readonly [F in MilestoneField]: SqlValue } {
+  return {
+    key,
+    project: record.project,
+    milestone: record.milestone,
+    agent: record.agent,
+    active_hours: record.active_hours,
+    cap_hours: record.cap_hours,
+    ...record.lanes,
+    needs_me: record.needs_me,
+    first_report_at: record.first_report_at,
+    updated_at: record.updated_at,
+    last_move_at: record.last_move_at,
+    move_hours: record.move_hours,
+    trend_from: record.trend_from,
+  };
 }
 
 /** The key column's value for a (project, milestone): api.md 4.3's key. */
@@ -146,101 +160,39 @@ export class BoardStore {
     return this.#sql.transaction(() => this.#report(report, at));
   }
 
+  // Reads what api.md 4.4 needs, decides with report-step.ts, and applies the decision: the milestone, then the sample.
+  // The key is the report's, bytes intact (see the top of this file).
   #report(report: Report, at: number): ReportOutcome {
     const sql = this.#sql;
     const key = keyOf(report.project, report.milestone);
     const found = sql.exec(`SELECT ${MILESTONE_COLUMNS} FROM sc2_milestones WHERE key = ?`, key)[0];
-    const previous = found === undefined ? undefined : toMilestone(found).record;
-    if (previous !== undefined && at < previous.updated_at) {
-      return { kind: "clock_went_backward" };
-    }
-
-    // Steps 1, 3 and 4. A report that both moves a lane and lowers the hours is measured from itself either way.
-    let firstReportAt = at;
-    let lastMoveAt = at;
-    let moveHours = report.active_hours;
-    let trendFrom = at;
-    if (previous !== undefined) {
-      firstReportAt = previous.first_report_at;
-      lastMoveAt = previous.last_move_at;
-      moveHours = previous.move_hours;
-      trendFrom = previous.trend_from;
-      if (lanesDiffer(previous.lanes, report.lanes)) {
-        lastMoveAt = at;
-        moveHours = report.active_hours;
-      }
-      if (report.active_hours < previous.active_hours) {
-        trendFrom = at;
-        moveHours = report.active_hours;
-      }
-    }
-
-    // Step 2: the newest report is the snapshot, its spelling the display spelling.
-    const lanes = report.lanes;
-    const values: { readonly [F in MilestoneField]: SqlValue } = {
+    const newestRow = sql.exec(
+      `SELECT ${SAMPLE_COLUMNS} FROM sc2_samples WHERE key = ? ORDER BY id DESC LIMIT 1`,
       key,
-      project: report.project,
-      milestone: report.milestone,
-      agent: report.agent,
-      active_hours: report.active_hours,
-      cap_hours: report.cap_hours,
-      ...lanes,
-      needs_me: report.needs_me ?? null,
-      first_report_at: firstReportAt,
-      updated_at: at,
-      last_move_at: lastMoveAt,
-      move_hours: moveHours,
-      trend_from: trendFrom,
-    };
-    sql.exec(
-      `INSERT OR REPLACE INTO sc2_milestones (${MILESTONE_COLUMNS}) VALUES (${MILESTONE_PLACES})`,
-      ...MILESTONE_FIELDS.map((field) => values[field]),
-    );
-
-    // Step 5.
-    const finished = finishedOf(lanes);
-    const total = totalOf(lanes);
-    let sample: SampleResult;
-    if (report.active_hours === 0 || total === 0 || lanes.needs_terry === total) {
-      sample = "none";
-    } else {
-      const newestRow = sql.exec(
-        `SELECT ${SAMPLE_COLUMNS} FROM sc2_samples WHERE key = ? ORDER BY id DESC LIMIT 1`,
-        key,
-      )[0];
-      const newest = newestRow === undefined ? undefined : toSample(newestRow);
-      const duplicate =
-        newest !== undefined &&
-        at - newest.at < DUPLICATE_SECONDS &&
-        newest.at >= trendFrom &&
-        newest.active_hours === report.active_hours &&
-        newest.finished === finished &&
-        newest.total === total &&
-        newest.needs_terry === lanes.needs_terry;
-      if (duplicate) {
-        sample = "duplicate";
-      } else {
-        sql.exec(
-          `INSERT INTO sc2_samples (${SAMPLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)`,
-          key,
-          at,
-          report.active_hours,
-          finished,
-          total,
-          lanes.needs_terry,
-        );
-        sample = "stored";
-      }
+    )[0];
+    const { milestone, sample, outcome } = decideReport(report, at, {
+      previous: found === undefined ? undefined : toMilestone(found).record,
+      newest: newestRow === undefined ? undefined : toSample(newestRow),
+    });
+    if (milestone !== null) {
+      const values = milestoneValues(key, milestone);
+      sql.exec(
+        `INSERT OR REPLACE INTO sc2_milestones (${MILESTONE_COLUMNS}) VALUES (${MILESTONE_PLACES})`,
+        ...MILESTONE_FIELDS.map((field) => values[field]),
+      );
     }
-
-    return {
-      kind: "stored",
-      project: report.project,
-      milestone: report.milestone,
-      received_at: at,
-      added: previous === undefined,
-      sample,
-    };
+    if (sample !== null) {
+      sql.exec(
+        `INSERT INTO sc2_samples (${SAMPLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)`,
+        key,
+        sample.at,
+        sample.active_hours,
+        sample.finished,
+        sample.total,
+        sample.needs_terry,
+      );
+    }
+    return outcome;
   }
 
   /** api.md 5, as one atomic step. */
