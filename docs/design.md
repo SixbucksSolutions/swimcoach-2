@@ -297,6 +297,8 @@ export function needsMeSentence(needsTerry: number): string | null {
 
 **A face of `rules`: [`shared/cli.ts`](../shared/cli.ts).**
 
+**A face of `rules`: [`shared/verdict.ts`](../shared/verdict.ts).**
+
 ```ts
 // shared/config.ts — shared file. Reading the config file of cli.md 5, for the command and the carry-over.
 import { decodeUtf8, isRecord } from "./json.ts";

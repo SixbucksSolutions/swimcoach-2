@@ -1,4 +1,5 @@
-// api.md 6.6's table of `color` and `reason`, written once. RFC 2119 keywords; the capitals are load-bearing.
+// shared/verdict.ts — face of `rules` (docs/design.md 2.2). api.md 6.6's table of `color` and `reason`, written once.
+// RFC 2119 keywords; the capitals are load-bearing.
 //
 // The server gives every milestone its verdict with it (`server/metrics/state.ts`), and a project's display reads it
 // again for the call in a red display's hero, which the state body does not carry (`page/project/model.ts`, UX-249).
