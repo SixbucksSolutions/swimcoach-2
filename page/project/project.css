@@ -1,1 +1,438 @@
-/* The project part's look. Empty until its card builds it (docs/design.md, section 2.17). */
+/* A project's display: the back link, the name, the hero, the flags, RTR today, the Projection tiles, Work against
+   time, Swimlanes and the footer (docs/brand.md section 8, "A project's display"; contract/page-hooks.md, "A project
+   display"). Every rule is read below .back, the display's first child: on .back's later siblings or inside them,
+   so that no rule here reaches the overview or any other display. */
+
+/* ---- The display's color: --c, from the milestone's color ---- */
+
+.back ~ .pk-ok,
+.back ~ * .pk-ok {
+  --c: var(--ok);
+}
+
+.back ~ .pk-risk,
+.back ~ * .pk-risk {
+  --c: var(--risk);
+}
+
+.back ~ .pk-bad,
+.back ~ * .pk-bad {
+  --c: var(--bad);
+}
+
+.back ~ .pk-dim,
+.back ~ * .pk-dim {
+  --c: var(--dim);
+}
+
+.back ~ .pk-done,
+.back ~ * .pk-done {
+  --c: var(--done);
+}
+
+/* ---- Lane colors ---- */
+
+.back ~ * .pl-stack2 {
+  background-color: var(--stack-2);
+}
+
+.back ~ * .pl-dim {
+  background-color: var(--dim);
+}
+
+.back ~ * .pl-bad {
+  background-color: var(--bad);
+}
+
+.back ~ * .pl-ok {
+  background-color: var(--ok);
+}
+
+.back ~ * .pl-risk {
+  background-color: var(--risk);
+}
+
+.back ~ * .pl-text {
+  background-color: var(--text);
+}
+
+/* ---- The back link and the name ---- */
+
+section.page > .back {
+  display: block;
+  margin: 0;
+  padding: 4px 0 8px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.back ~ h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: normal;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The hero ---- */
+
+.back ~ .hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.back ~ .hero.bare {
+  margin-top: 10px;
+}
+
+.back ~ .hero .big {
+  flex: none;
+  padding: 0.8em 0.883em 0.8em 0;
+  color: var(--c);
+  font-size: 64px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* The last digit, and the point the clock hand turns about. An inline table, so that the hero's text as laid out
+   reads 1.33 as "1.3 3" (page-hooks.md, ".hero .big"). */
+.back ~ * .big .ld {
+  position: relative;
+  display: inline-table;
+  vertical-align: top;
+}
+
+/* The hand is 0.8em square, centered on the way it points from the last digit: straight up or down it clears the
+   digit's box by nothing, and straight right by 0.083em, inside the hero's reach. */
+.back ~ * .big svg.hand {
+  position: absolute;
+  top: calc(50% - 0.4em);
+  left: calc(50% - 0.4em);
+  width: 0.8em;
+  height: 0.8em;
+}
+
+.back ~ * .big.at-sharp_up svg.hand {
+  top: calc(-0.8em);
+}
+
+.back ~ * .big.at-up svg.hand {
+  top: calc(50% - 0.4em - 0.7071 * (50% + 0.4em));
+  left: calc(50% - 0.4em + 0.7071 * (50% + 0.483em));
+}
+
+.back ~ * .big.at-flat svg.hand {
+  left: calc(100% + 0.083em);
+}
+
+.back ~ * .big.at-down svg.hand {
+  top: calc(50% - 0.4em + 0.7071 * (50% + 0.4em));
+  left: calc(50% - 0.4em + 0.7071 * (50% + 0.483em));
+}
+
+.back ~ * .big.at-sharp_down svg.hand {
+  top: 100%;
+}
+
+.back ~ .hero .lab {
+  color: var(--dim);
+  font-size: 13px;
+  font-variant-numeric: normal;
+  line-height: 1.35;
+}
+
+.back ~ * .lab b {
+  display: block;
+  color: var(--c);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+/* ---- The flags ---- */
+
+.back ~ .flag {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: 1px solid;
+  border-radius: 10px;
+  font-size: 15px;
+  font-variant-numeric: normal;
+}
+
+.back ~ .flag.me {
+  border-color: var(--bad);
+  background-color: #2a1215;
+  color: #fecaca;
+}
+
+.back ~ .flag.st {
+  border-color: #7c5e10;
+  background-color: #231c10;
+  color: #fde68a;
+}
+
+/* ---- Section headings ---- */
+
+.back ~ h4 {
+  margin: 20px 0 8px;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+/* 28 above, counting the 8 under the bars: .meter's margin collapses into this one, so this one is the whole 28. */
+.back ~ h4.sl {
+  margin: 28px 0 16px;
+}
+
+/* ---- RTR today ---- */
+
+.back ~ .chart {
+  position: relative;
+  height: 150px;
+  margin-right: 38px;
+  border: 0 solid var(--line);
+  border-bottom-width: 1px;
+  border-left-width: 1px;
+}
+
+.back ~ .chart svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.back ~ .chart polyline {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.back ~ .chart line {
+  stroke: var(--dim);
+  stroke-width: 1px;
+}
+
+.back ~ .chart span {
+  position: absolute;
+  left: calc(100% + 6px);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  margin-top: -5.5px;
+}
+
+.back ~ .chart span.one {
+  color: var(--dim);
+}
+
+.back ~ .chart span.end {
+  color: var(--c);
+}
+
+.back ~ .xax {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 38px 0 0;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: normal;
+}
+
+.back ~ .empty {
+  padding: 18px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--dim);
+  font-size: 15px;
+}
+
+/* ---- Projection ---- */
+
+.back ~ .tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.back ~ .tiles.one {
+  grid-template-columns: 1fr;
+}
+
+.back ~ .tiles .tile {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.back ~ * .tile small {
+  display: block;
+  color: var(--dim);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.back ~ * .tile b {
+  display: block;
+  margin-top: 2px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.back ~ * .tile span {
+  display: block;
+  margin-top: 1px;
+  color: var(--dim);
+  font-size: 12px;
+  font-variant-numeric: normal;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+/* ---- Work against time ---- */
+
+.back ~ .meter {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+}
+
+.back ~ .meter label {
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.back ~ .meter .bar {
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--panel2);
+}
+
+.back ~ * .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background-color: var(--c);
+}
+
+.back ~ * .bar.t i {
+  background-color: var(--dim);
+}
+
+.back ~ .meter .cap {
+  grid-column: 2;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.back ~ * .cap b {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* ---- Swimlanes ---- */
+
+.back ~ .lanes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.back ~ .lanes li {
+  padding: 9px 0 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.back ~ .lanes .lt {
+  display: grid;
+  grid-template-columns: 12px 1fr auto 46px;
+  align-items: center;
+  gap: 10px;
+}
+
+.back ~ * .lt i {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.back ~ * .lt b {
+  font-weight: 700;
+  text-align: right;
+}
+
+.back ~ * .lt span {
+  color: var(--dim);
+  text-align: right;
+}
+
+.back ~ .lanes .lbar {
+  height: 8px;
+  margin: 7px 0 0 22px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--panel2);
+}
+
+.back ~ * .lbar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.back ~ .stack {
+  display: flex;
+  height: 18px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--panel2);
+}
+
+.back ~ .stack i {
+  display: block;
+  flex: 0 1 0;
+  height: 100%;
+}
+
+.back ~ .stack i.gap {
+  margin-left: 2px;
+}
+
+/* ---- The footer ---- */
+
+.back ~ .foot {
+  margin-top: 16px;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: normal;
+}
