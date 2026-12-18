@@ -1,4 +1,4 @@
-// page/overview/api.ts — face. A stub by T02-S06; built by T03-S03.
+// page/overview/api.ts — face. Built by T03-S03; installed once by T06-S04.
 import type { ComponentType } from "preact";
 import type { Milestone, StateBody } from "../../shared/contract.ts";
 import type { Device, DisplayKey, PageApi } from "../frame/api.ts";
@@ -40,5 +40,24 @@ export interface OverviewProps {
   readonly motion: OverviewMotion;
 }
 
-/** The children of the overview's section.page. */
-export { Overview } from "./overview.tsx";
+/** The frame's elements the overview reads and hands the motion (contract/page-hooks.md, "Elements that stay"). */
+export interface OverviewStrip {
+  /** #pages, the strip of displays. Its first section.page is the overview's. */
+  readonly pages: HTMLElement;
+  /** #warn, the warning line. */
+  readonly warn: HTMLElement;
+}
+
+export interface OverviewPart {
+  /**
+   * The children of the overview's section.page. It draws its props' body with the page and the motion it was
+   * installed with.
+   */
+  readonly Overview: ComponentType<OverviewProps>;
+}
+
+/**
+ * Called once, before the first poll. Registers one page.onDraw and one page.onWarn, and watches the size of #pages
+ * and the typeface's loading, for the life of the page.
+ */
+export { installOverview } from "./overview.tsx";

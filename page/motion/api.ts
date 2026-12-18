@@ -1,4 +1,4 @@
-// page/motion/api.ts — face. A stub that moves nothing by T02-S06; built by T04-S01.
+// page/motion/api.ts — face. Built by T04-S01.
 import type { OverviewModel, SlotGeometry, SlotItem } from "../overview/api.ts";
 
 /** One drawing of the overview at rest. */
@@ -18,9 +18,13 @@ export interface Ghost {
 export interface OverviewDom {
   readonly pages: HTMLElement;
   readonly warn: HTMLElement;
+  /** The overview's section.page: the display that scrolls its cards. */
+  readonly section: HTMLElement | null;
   readonly cards: HTMLElement | null;
   readonly doneBar: HTMLElement | null;
   card(key: string): HTMLElement | null;
+  /** The Title line of the Card `key` at rest, whose size glides with its slot's. */
+  title(key: string): HTMLElement | null;
   ghost(key: string): HTMLElement | null;
   /**
    * Draws the overview again from the last good body, as PageApi.redraw() does: how play() takes out a ghost once its
@@ -48,5 +52,5 @@ export interface OverviewMotion {
   warn(before: number, after: number, dom: OverviewDom, gate: MotionGate): void;
 }
 
-/** The overview's motion. The stub moves nothing and draws no ghost. */
+/** The overview's motion. */
 export { createOverviewMotion } from "./motion.ts";

@@ -74,12 +74,6 @@ class FakeElement {
     const { top, height } = this;
     return { top, bottom: top + height, left: 0, right: 380, width: 380, height, x: 0, y: top } as DOMRect;
   }
-  querySelector(): null {
-    return null;
-  }
-  closest(): FakeElement {
-    return section;
-  }
   addEventListener(): void {}
   animate(): FakeAnimation {
     const anim = new FakeAnimation(this);
@@ -111,9 +105,13 @@ class Stand {
     this.dom = {
       pages: this.pages,
       warn: new FakeElement("warn"),
+      get section() {
+        return section;
+      },
       cards: this.cards,
       doneBar: null,
       card: (key: string) => (self.drawnKeys().includes(key) ? self.element(key) : null),
+      title: () => null,
       ghost: (key: string) => (self.ghosts.some((ghost) => ghost.key === key) ? self.element(`ghost:${key}`) : null),
       redraw: () => {
         self.redraws += 1;
