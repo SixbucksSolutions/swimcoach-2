@@ -14,7 +14,10 @@ export const THRESHOLDS: Thresholds = {
   min_stories_for_rtr: 3,
 };
 
-/** api.md 6.3 for one milestone. */
+/**
+ * api.md 6.3 for one milestone. The golden fixtures' tests read the metrics here; buildState reaches the same math
+ * through state.ts.
+ */
 export function computeMetrics(tracked: TrackedMilestone, thresholds: Thresholds): Metrics {
   return metricsOf(tracked, thresholds);
 }

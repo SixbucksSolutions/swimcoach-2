@@ -2,7 +2,7 @@
 // frame installs once, which draws the overview at rest and asks the motion for the rest.
 import type { ComponentType } from "preact";
 import type { Milestone, StateBody } from "../../shared/contract.ts";
-import type { Device, DisplayKey, PageApi } from "../frame/api.ts";
+import type { DisplayKey, PageApi } from "../frame/api.ts";
 import type { OverviewMotion } from "../motion/api.ts";
 
 export type SlotItem =

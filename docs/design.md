@@ -958,18 +958,19 @@ turn 2 edit them. A turn 2 card that needs another dependency or setting asks th
 
 - **`package.json`**, one for the repository: `"type": "module"`, `engines.node` 26, the version `2.0.0-dev`, and no
   `bin`: the command is run by its path (`README.md` of 1.0). Each dependency is pinned to its exact latest version on
-  the day the file was made, 2026-12-17, and `package-lock.json` holds the rest. Runtime: `commander` 15.1.0, `jose`
+  the day the file was made, 2026-12-17, and `package-lock.json` holds the rest. Runtime: `commander` 15.0.0, `jose`
   6.3.1, `preact` 11.3.0. Development: `typescript` 7.1.2, `wrangler` 4.176.0, `@cloudflare/workers-types`
   5.20261216.1, `@types/node` 26.6.12, `ajv` 8.20.0. The suites keep their own `acceptance/package.json`.
-- **TypeScript** checks with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
-  `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions` and `rewriteRelativeImportExtensions`,
-  set once in `tsconfig.base.json`: Node runs every `.ts` file as it is, and `tsc` writes `.js` imports where the page
-  needs them. Each area has one project for its code, so the code has only the globals it may use: `shared/` none,
-  `server/` the Workers types, `command/` and `tools/` (with `ci/`) Node's, `page/` the DOM's with `jsx` `react-jsx` and
-  `jsxImportSource` `preact`. `server/`, `page/` and `shared/` each have a second project, `tsconfig.test.json`, that
-  adds Node's types for their tests; `command/` and `tools/` check their tests in their one project. A project that
-  imports `shared/` includes it, so `shared/` is checked in each. The root `tsconfig.json` refers to all eight, and
-  `tsc -b` checks them all; it writes nothing but its records in `dist/tsc/`. An area with no code yet passes.
+- **TypeScript** checks with `strict`, `noUncheckedIndexedAccess`, `noUnusedLocals`, `noUnusedParameters`,
+  `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions` and
+  `rewriteRelativeImportExtensions`, set once in `tsconfig.base.json`: Node runs every `.ts` file as it is, and `tsc`
+  writes `.js` imports where the page needs them. Each area has one project for its code, so the code has only the
+  globals it may use: `shared/` none, `server/` the Workers types, `command/` and `tools/` (with `ci/`) Node's, `page/`
+  the DOM's with `jsx` `react-jsx` and `jsxImportSource` `preact`. `server/`, `page/` and `shared/` each have a second
+  project, `tsconfig.test.json`, that adds Node's types for their tests; `command/` and `tools/` check their tests in
+  their one project. A project that imports `shared/` includes it, so `shared/` is checked in each. The root
+  `tsconfig.json` refers to all eight, and `tsc -b` checks them all; it writes nothing but its records in `dist/tsc/`.
+  An area with no code yet passes.
 - **`wrangler.jsonc`** holds every setting of the deployed 1.0, as the keeper read them on 2026-12-17. One Worker
   named `swimcoach`, because the swap deploys 2.0 over 1.0 under its name, and an environment `test` named
   `swimcoach-test`. `main` is `server/worker/index.ts`, `workers_dev` is on, and `observability` is enabled. The
@@ -1001,7 +1002,9 @@ turn 2 edit them. A turn 2 card that needs another dependency or setting asks th
 | `acceptance:ui` | `npm run build && node acceptance/ui/run.ts --local dist/page` |
 | `acceptance:live` | `npm run build && node tools/local-service/run.ts -- node acceptance/live/run.ts --command node --command command/main.ts` |
 
-Lint and format are the repository card's choice, and every part follows them.
+No linter and no formatter runs. The compiler's checks for unused names are the only lint, and a name the code does not
+use MUST NOT be left in it (1.0's `docs/planning/2.0-questions.md`, item 28.5, which leaves a linter and a formatter to
+2.1).
 
 ### 4.3 The build
 
