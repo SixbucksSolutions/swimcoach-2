@@ -174,8 +174,8 @@ to the architect for turn 6.
   for it. Focus and the keyboard differ; the look does not. Small, with care for the motion's selectors.
 - **1.0's `h1` itself has `cursor: pointer`**, and 2.0's had it only on the mark and the wordmark, so the gap between
   them differed (*measured*: computed style). **Fixed by #0147**, with the behavior behind it: on a project display,
-  a mouse click at the center of the 8 px gap goes home on 1.0, scrolling the strip from 804 to 0, and on the
-  overview it does nothing. 2.0 stayed at 804 (*measured*: through 2.0's harness, with 1.0 started by its
+  a mouse click at the center of the 8 px gap, at 52, 27 on the phone, goes home on 1.0, scrolling the strip from
+  804 to 0, and on the overview it does nothing. 2.0 stayed at 804 (*measured*: through 2.0's harness, with 1.0 started by its
   `tools/local-service`). The `h1` now has the pointer and takes the tap home itself. A touchscreen tap at the same
   point goes home on both, because WebKit moves a tap to the nearest element that takes one, so only a click tells
   the two apart.
