@@ -121,10 +121,18 @@ Documents use RFC 2119 words for rules and say so once at the top. Every line a 
 number, or an identifier. US English. LF line endings. Times shown to Terry are written like `5:20pm` in the host's time
 zone. Images are PNGs at 300 DPI.
 
-**An invisible or special character in a source file MUST be written as an escape, never as the literal character:**
-`\uFEFF` in a TypeScript string or regex, `String.fromCharCode(0x2026)` where an escape is awkward, and `&hellip;` in
-HTML. Claude's Edit and Write tools have turned a backslash-u escape into the literal character (found in 1.0, three
-times, 2026-11-13). So before committing, a dev lead MUST check the bytes of every file it changed, under `LC_ALL=C`:
-`LC_ALL=C grep -nP '\xEF\xBB\xBF|\xE2\x80[\x8B-\x8F\xA8-\xAF]|\xE3\x80\x80|\xC2[\x85\xA0]' <files>`. In a UTF-8
-locale the same grep finds nothing, even when a literal is there (found by the review of PR 11). A grep that finds nothing
-MUST first be shown to find a character planted in a scratch file.
+**An invisible or space-like character in a source file MUST be written as an escape, never as the literal character:**
+`\uFEFF` in a TypeScript string or regex, or `String.fromCharCode(0xFEFF)` where an escape is awkward. These are the
+characters the check below finds: U+0085, U+00A0, U+00AD, U+200B to U+200F, U+2028 to U+202F, U+2060 to U+2064,
+U+2066 to U+2069, U+3000, U+FE00 to U+FE0F and U+FEFF. Visible characters such as `…`, `·` and `—` MAY stay literal.
+Claude's Edit and Write tools have turned a backslash-u escape into the literal character (found in 1.0, three times,
+2026-11-13). So before committing, a dev lead MUST check the bytes of every file it changed:
+
+```sh
+LC_ALL=C command grep -nP '\xC2[\x85\xA0\xAD]|\xE2\x80[\x8B-\x8F\xA8-\xAF]|\xE2\x81[\xA0-\xA4\xA6-\xA9]|\xE3\x80\x80|\xEF\xB8[\x80-\x8F]|\xEF\xBB\xBF' <files>
+```
+
+It MUST be written with `command grep`: in Claude Code's Bash tool, a plain `grep -P` runs ugrep reading UTF-8, which
+ignores `LC_ALL=C` and finds nothing (found by the review of PR 12). GNU grep in a UTF-8 locale finds nothing either
+(found by the review of PR 11). A check that finds nothing MUST first be shown to find a character planted in a scratch
+file.
