@@ -230,6 +230,9 @@ export function buildPage(out: string): void {
   cpSync(join(ROOT, "design/logo/swimcoach-512.png"), join(out, "icons/swimcoach-512.png"));
 
   const modules = moduleGraph(out, imports);
+  // Every file written so far is held to the list before any is pruned, so a module the page never loads still fails
+  // the build when the Worker would answer its name 404.
+  checkServed(out);
   pruneUnloaded(out, modules);
   const versions = new Map(modules.map((path) => [path, versioned(out, path)]));
   const map: Record<string, string> = {};

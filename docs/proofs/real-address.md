@@ -998,9 +998,10 @@ Passes of the 401 and the 403 case, out of 6: two cases, three runs each.
 
 The redirect case passed in every run, before and after.
 
-- **What it shows:** fewer round trips leave the reload a little more of the harness's 60 steps at 40 ms, and do not
-  rescue it at 100 ms or 300 ms. The case opens a new browser context, so its reload asks for every file, over
-  HTTP/1.1 here, where the six connections set the pace. With 100 ms or 300 ms held on each response the 401 and 403
-  cases still fail, as 1.0's page does ([Turn 5's run 1](#turn-5s-run-1-224-of-225-and-10-put-back)). The cause is
-  still the harness's step budget, 1.0's `docs/planning/2.0-questions.md` item 26, and the case MAY pass or fail at a
-  real address.
+- **What it shows: no change that six trials a cell can tell from noise.** 3 against 5 at 40 ms and 1 against 0 at
+  100 ms are both within it: Fisher's exact test gives p = 0.55 and p = 1.0. The 40 ms row is not an improvement.
+  The case opens a new browser context, so its reload asks for every file, over HTTP/1.1 here, where the six
+  connections, not the import chain, set the pace. With 100 ms or 300 ms held on each response the 401 and 403 cases
+  fail, before and after, as 1.0's page does ([Turn 5's run 1](#turn-5s-run-1-224-of-225-and-10-put-back)). The
+  cause is still the harness's step budget, 1.0's `docs/planning/2.0-questions.md` item 26, and the case MAY pass or
+  fail at a real address.
