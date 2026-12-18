@@ -1,7 +1,7 @@
 // A Worker made only for the store's own test, durable.test.ts: a Board Durable Object that holds a BoardStore over
 // its own SQLite storage, as the api part's Board does, and a route that calls it. It is never deployed.
 import { DurableObject } from "cloudflare:workers";
-import type { Report, StopRequest } from "../../../shared/contract.ts";
+import type { Report, StateBody, StopRequest } from "../../../shared/contract.ts";
 import type { TrackedMilestone } from "../../records.ts";
 import type { ReportOutcome, StopOutcome } from "../api.ts";
 import { BoardStore } from "../api.ts";
@@ -9,12 +9,18 @@ import type { ForeignState } from "../foreign-tables.test-support.ts";
 import { foreignState, ownNames, plantForeignTables } from "../foreign-tables.test-support.ts";
 import { versionOf } from "../migrations.ts";
 import { durableSql } from "../sql-durable.ts";
+import type { Env } from "../../worker/api.ts";
+import { Board as WorkerBoard } from "../../worker/index.ts";
 import type { StoreState } from "../version-1.test-support.ts";
 import { plantVersionOne, storeState } from "../version-1.test-support.ts";
 
 interface ProofEnv {
   readonly BOARD: DurableObjectNamespace<Board>;
+  readonly REAL: DurableObjectNamespace<RealBoard>;
 }
+
+/** The one object of RealBoard the test uses. */
+const REAL_OBJECT = "swimcoach-store-proof-real";
 
 /**
  * The test's calls, one per request: the store's four methods, a transaction that fails part way, the foreign tables
@@ -35,6 +41,8 @@ export type ProofCall = { readonly object?: string } & (
   | { readonly method: "plantV1" }
   | { readonly method: "stored" }
   | { readonly method: "opened" }
+  | { readonly method: "realState"; readonly now: number }
+  | { readonly method: "realStored" }
 );
 
 /** What `stored` answers: the store's tables and rows, and the board's version. */
@@ -43,7 +51,35 @@ export interface Stored extends StoreState {
 }
 
 /** The calls that find the store's tables as they are, without opening it. */
-const UNOPENED: ReadonlySet<ProofCall["method"]> = new Set(["plant", "plantV1", "foreign", "stored"]);
+const UNOPENED: ReadonlySet<ProofCall["method"]> = new Set([
+  "plant",
+  "plantV1",
+  "foreign",
+  "stored",
+  "realState",
+  "realStored",
+]);
+
+/**
+ * The api part's own Board, its constructor unchanged, in an object that already holds a version-1 board with rows
+ * when that constructor first runs: so the store the real Board opens is the one that migrates it.
+ */
+export class RealBoard extends WorkerBoard {
+  constructor(ctx: DurableObjectState, env: Env) {
+    // Only before the real constructor's first run in this object: once the store has run, its tables are there.
+    const sql = durableSql(ctx.storage);
+    if (ownNames(sql).length === 0) {
+      plantVersionOne(sql);
+    }
+    super(ctx, env);
+  }
+
+  /** The store's tables and rows, and the board's version, as the real Board left them. */
+  stored(): Stored {
+    const sql = durableSql(this.ctx.storage);
+    return { ...storeState(sql), version: versionOf(sql) };
+  }
+}
 
 export class Board extends DurableObject<ProofEnv> {
   #made: BoardStore | undefined;
@@ -186,12 +222,25 @@ async function call(board: DurableObjectStub<Board>, body: ProofCall): Promise<u
       return board.stored();
     case "opened":
       return board.opened();
+    case "realState":
+    case "realStored":
+      throw new Error("RealBoard's calls go to env.REAL.");
   }
+}
+
+async function callReal(real: DurableObjectStub<RealBoard>, body: ProofCall): Promise<unknown> {
+  if (body.method === "realState") {
+    return (await real.state(body.now)) as unknown as StateBody;
+  }
+  return real.stored();
 }
 
 export default {
   async fetch(request: Request, env: ProofEnv): Promise<Response> {
     const body = (await request.json()) as ProofCall;
+    if (body.method === "realState" || body.method === "realStored") {
+      return Response.json(await callReal(env.REAL.get(env.REAL.idFromName(REAL_OBJECT)), body));
+    }
     const board = env.BOARD.get(env.BOARD.idFromName(body.object ?? "swimcoach-store-proof"));
     if (!UNOPENED.has(body.method)) {
       await board.open();

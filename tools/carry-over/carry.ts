@@ -7,6 +7,7 @@
 // clock's header, so it reads and writes on each service's own clock. Exit 0 when every report it meant to send was
 // accepted, 1 when a service refused or could not be reached, 2 when the command line or a config file is unusable.
 import { parseArgs } from "node:util";
+import { TIMEOUT_MS } from "../../shared/cli.ts";
 import { readConfig } from "../../shared/config.ts";
 import type { CliConfig, ConfigProblem } from "../../shared/config.ts";
 import { LANE_KEYS, REPORT_PATH, STATE_PATH, milestoneKey, needsMeSentence } from "../../shared/contract.ts";
@@ -30,7 +31,7 @@ export const EXIT_FAILED = 1;
 export const EXIT_USAGE = 2;
 
 /** As long as the command waits for one answer (cli.md 6). */
-export const TIMEOUT_MS = 15_000;
+export { TIMEOUT_MS };
 
 const USAGE = "Usage: node tools/carry-over/run.ts --from <config> --to <config> [--dry-run] [--skip-existing]";
 

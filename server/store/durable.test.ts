@@ -5,9 +5,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import type { Report } from "../../shared/contract.ts";
+import type { Report, StateBody } from "../../shared/contract.ts";
 import type { TrackedMilestone } from "../records.ts";
 import type { ProofCall, Stored } from "./durable-proof/worker.ts";
+import { V1_T0 } from "./version-1.test-support.ts";
 
 process.env.WRANGLER_SEND_METRICS = "false";
 const { unstable_startWorker } = await import("wrangler");
@@ -17,6 +18,8 @@ type ProofWorker = Awaited<ReturnType<typeof unstable_startWorker>>;
 const CONFIG = join(import.meta.dirname, "durable-proof", "wrangler.jsonc");
 const T0 = 1_794_573_043.25;
 const V1_OBJECT = "swimcoach-store-proof-v1";
+/** An object that only holds a planted version-1 board, never opened, to compare the real Board's with. */
+const V1_REFERENCE = "swimcoach-store-proof-v1-reference";
 
 const REPORT: Report = {
   agent: "codex",
@@ -249,14 +252,35 @@ describe("The store in a Durable Object declared through exports, with no migrat
     ]);
   });
 
+  test("The api part's own Board migrates a version-1 board holding rows through its constructor", async () => {
+    const proof = running();
+    assert.equal(await call(proof, { object: V1_REFERENCE, method: "plantV1" }), "Planted");
+    const planted = (await call(proof, { object: V1_REFERENCE, method: "stored" })) as Stored;
+    assert.equal(planted.version, 0);
+
+    const real = (await call(proof, { method: "realStored" })) as Stored;
+    assert.deepEqual({ ...real, version: 0 }, planted, "Its tables, indexes and rows are as they were planted");
+    assert.equal(real.version, 1);
+    const state = (await call(proof, { method: "realState", now: V1_T0 + 3600 })) as StateBody;
+    assert.deepEqual(
+      state.milestones.map((milestone) => [milestone.project, milestone.finished, milestone.total]),
+      [
+        ["FGA", 3, 8],
+        ["Wren", 5, 5],
+      ],
+    );
+  });
+
   test("The object started again finds its board as it was, and its second open runs no migration", async () => {
     const before = await call(running(), { method: "read" });
     const v1Before = await call(running(), { object: V1_OBJECT, method: "stored" });
+    const realBefore = await call(running(), { method: "realStored" });
     await running().dispose();
     worker = undefined;
     worker = await start(persist);
     assert.deepEqual(await call(running(), { method: "read" }), before);
     assert.equal(await call(running(), { object: V1_OBJECT, method: "opened" }), 1, "Opened at the latest version");
     assert.deepEqual(await call(running(), { object: V1_OBJECT, method: "stored" }), v1Before);
+    assert.deepEqual(await call(running(), { method: "realStored" }), realBefore, "The real Board's board too");
   });
 });

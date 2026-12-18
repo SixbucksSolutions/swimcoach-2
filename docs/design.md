@@ -83,7 +83,7 @@ Every block of TypeScript in section 2 is frozen. Its first line names its file 
 **Knows:** the shapes of `contract/schemas/`, the name rules of `api.md` 4.1 (the two code point lists), the lane keys,
 the ranges, unknown fields, `needs_me` that is empty or `null`, a JSON array, and ASCII case folding (`api.md` 4.3).
 The API's date and its three paths. The server's `needs_me` sentence (`api.md` 6.4), the test clock switch's one value
-(`api.md` 9), and what makes a config file usable (`cli.md` 5).
+(`api.md` 9), what makes a config file usable (`cli.md` 5), and how long one request waits (`cli.md` 6).
 
 **MUST NOT know:** HTTP, storage, the command's flags or its words, the page. It MUST NOT use a regex `\s` or `\S`
 class (`api.md` 4.1). It MUST NOT load a JSON Schema validator at run time: the Worker cannot compile one, and the
@@ -343,6 +343,13 @@ export function decodeUtf8(bytes: Uint8Array): string {
 ```
 
 ```ts
+// shared/cli.ts — face. What the command's one request (cli.md 6) and the carry-over's requests share.
+
+/** How long one request waits for its answer before it gives up (cli.md 6). */
+export const TIMEOUT_MS = 15_000;
+```
+
+```ts
 // shared/config.ts — shared file. Reading the config file of cli.md 5, for the command and the carry-over.
 import { decodeUtf8, isRecord } from "./json.ts";
 
@@ -433,6 +440,8 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
 }
 ```
 
+- **The 15-second timeout of `cli.md` 6 is written once, in `shared/cli.ts`** (localswim #0145). `command` and `carry`
+  each MUST import it, so the carry-over waits as long as the command does.
 - **`shared/json.ts` is the one reading of outside JSON's bytes and objects** (localswim #0145). Code of `rules`,
   `command` and `carry` that asks whether a value is a JSON object MUST call `isRecord`, and code that reads a JSON
   file's bytes MUST call `decodeUtf8`, which drops up to two leading byte order marks as 1.0 does. The Worker's body
@@ -640,6 +649,13 @@ export declare class BoardStore {
     and rows as they are, and only `sc2_schema` is added. Such a board MUST NOT be rebuilt.
   - **A board at a version newer than the build MUST NOT be opened:** the constructor throws and writes nothing, and
     nothing migrates down.
+  - **The deploy window.** For up to a minute after a deploy, the previous build still runs in the object (1.0's
+    `docs/planning/2.0-questions.md`, item 23), and an instance it opened before the migration keeps running its own
+    queries on the migrated tables. So a migration SHOULD leave the previous build's queries working: it adds tables,
+    or columns with a default, and MUST NOT rename or drop a table or column in the same release that stops using it.
+    The rename or drop waits for a later release.
+  - **A rollback past a migration makes every open throw** until the newer build is back, because the board is newer
+    than the build. The rollback plan of a deploy that adds a migration MUST say so.
   - **The api part's `Board` makes its store inside `blockConcurrencyWhile` in its constructor**, before the callback's
     first `await`, so no request reaches the object until its tables are at the build's version, and a migration that
     throws resets the object instead of serving from half-made tables.
@@ -1232,6 +1248,7 @@ body
 | ASCII case folding and the milestone's key | `rules`: `asciiLower`, `milestoneKey` | `store` for identity (4.3), `metrics` for order (6.9), the page for `DisplayKey` |
 | Which lanes are finished, and a milestone's finished and total | `rules`: `finishedOf`, `totalOf` of `shared/lanes.ts` | `store` for a sample, `metrics` for the state and the trend, `command` for its success line |
 | The limits of names, hours and lanes | `rules`: `LIMITS` | The rules' own messages and the command's help |
+| The time one request waits for its answer (`cli.md` 6) | `rules`: `TIMEOUT_MS` of `shared/cli.ts` | `command` for its request, `carry` for each of its requests |
 | A JSON object, and a JSON file's text with up to two byte order marks dropped | `rules`: `isRecord`, `decodeUtf8` of `shared/json.ts` | `readConfig`, `checkReport`, `command` for a report file and the server's answers, `carry` for a state body |
 | What a report does to the board, duplicates included | `store` | `metrics` reads what it stored; `carry` sends reports and leaves the rest to it |
 | Every metric and verdict, and `feed` | `metrics` | `api` returns them; the page draws them and MUST NOT recompute them |
@@ -1293,7 +1310,7 @@ README sends a reader for the local service.
 ```text
 bin/                    swimcoach, swimcoach.cmd                                   command
 command/                runCommand, main.ts                                        command
-shared/                 contract.ts, config.ts, report-rules.ts, lanes.ts, json.ts rules
+shared/                 contract.ts, config.ts, report-rules.ts, lanes.ts, json.ts, cli.ts  rules
 server/records.ts       the stored records' types                                  store and metrics
 server/metrics/         the math and the verdicts                                  metrics
 server/access/          the sign-in check                                          access

@@ -16,6 +16,13 @@
 //   MAY read, change or drop any other; `sqlite_master` is read only for the name `sc2_schema`.
 // - A board at a version newer than this build knows is never migrated down and never used: opening it throws, and
 //   nothing is written.
+// - For up to a minute after a deploy, the previous build still runs in the object beside this one (1.0's
+//   docs/planning/2.0-questions.md, item 23): an instance it opened before the migration keeps running its own
+//   queries on the migrated tables. So a migration SHOULD leave the previous build's queries working: it adds tables,
+//   or columns with a default, and MUST NOT rename or drop a table or column in the same release that stops using it.
+//   A rename or drop waits for a later release, once no build that reads the old name can run.
+// - A rollback past a migration makes every open throw, so the board answers no request until the newer build is back.
+//   Before a deploy that adds a migration, the rollback plan MUST say so.
 import type { Sql } from "./api.ts";
 
 /** MIGRATIONS[n - 1] takes the tables from version n - 1 to version n. */

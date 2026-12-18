@@ -1,4 +1,5 @@
 // The one request (cli.md 6) and what its answer means (cli.md 4): exit 0, 3, 4, 5 or 7, and the words for each.
+import { TIMEOUT_MS } from "../shared/cli.ts";
 import type { CliConfig } from "../shared/config.ts";
 import type { Problem } from "../shared/contract.ts";
 import { isRecord } from "../shared/json.ts";
@@ -14,7 +15,6 @@ export interface Delivery {
   readonly success: (answer: unknown) => string | undefined;
 }
 
-const TIMEOUT_MS = 15_000;
 const LOGIN = "Terry must check the service token in the config file and the Access policy.";
 const NEXT_PUSH = "The next push will replace this one.";
 const REDACTED = "[redacted]";
