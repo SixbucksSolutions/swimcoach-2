@@ -140,6 +140,8 @@ async function serve(team: StandInTeam, worker: URL, request: IncomingMessage, r
 /** The proxy as it runs: its address, and how to stop it. */
 export interface Proxy {
   readonly url: string;
+  /** The address its socket is bound to, as the socket gives it. */
+  readonly address: AddressInfo;
   close(): Promise<void>;
 }
 
@@ -159,9 +161,10 @@ export async function startProxy(team: StandInTeam, worker: URL): Promise<Proxy>
       resolve();
     });
   });
-  const { port } = server.address() as AddressInfo;
+  const address = server.address() as AddressInfo;
   return {
-    url: `http://127.0.0.1:${String(port)}`,
+    url: `http://127.0.0.1:${String(address.port)}`,
+    address,
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());

@@ -1,4 +1,5 @@
-// run.ts's own tests: its command line, and runLocal started in a process of its own with the stand-in Worker.
+// run.ts's own tests: its command line, and runLocal started in a process of its own with the stand-in Worker. Each
+// message and status is 1.0's, as running 1.0's tools/local-service/run.ts showed it on 2026-12-17.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,7 +15,11 @@ const RUN = pathToFileURL(join(import.meta.dirname, "run.ts")).href;
 const scratch = mkdtempSync(join(tmpdir(), "swimcoach-local-run-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-/** A command for run.ts to run: it reads the config it is given, asks the stand-in for `/`, and prints a line. */
+/**
+ * A command for run.ts to run: it reads the config it is given, asks the stand-in for `/`, and prints a line. Its first
+ * argument says what it does then: "wait" until SIGINT or SIGTERM and exit 0, "kill" itself with SIGTERM, or exit with
+ * that number.
+ */
 const PROBE = join(scratch, "probe.mjs");
 writeFileSync(
   PROBE,
@@ -27,8 +32,18 @@ writeFileSync(
     "  'CF-Access-Client-Secret': config.access_client_secret,",
     "};",
     "const echo = await (await fetch(`${config.url}/`, { headers })).json();",
-    "console.log(JSON.stringify({ args, clock: echo.settings.SWIMCOACH_TEST_CLOCK ?? null, config: args.at(-1) }));",
-    "if (args[0] === 'wait') { setInterval(() => {}, 1000); } else { process.exit(Number(args[0] ?? 0)); }",
+    "const clock = echo.settings.SWIMCOACH_TEST_CLOCK ?? null;",
+    "console.log(JSON.stringify({ args, clock, config: args.at(-1), pid: process.pid }));",
+    "if (args[0] === 'wait') {",
+    "  for (const signal of ['SIGINT', 'SIGTERM']) {",
+    "    process.on(signal, () => { console.log(`Got ${signal}`); process.exit(0); });",
+    "  }",
+    "  setInterval(() => {}, 1000);",
+    "} else if (args[0] === 'kill') {",
+    "  process.kill(process.pid, 'SIGTERM');",
+    "} else {",
+    "  process.exit(Number(args[0] ?? 0));",
+    "}",
     "",
   ].join("\n"),
 );
@@ -76,14 +91,41 @@ async function until(child: ChildProcess, pattern: RegExp): Promise<string> {
   });
 }
 
+const USAGE = "Usage: node tools/local-service/run.ts [--test-clock] [-- <command> [arguments]]\n";
+
+interface Probed {
+  readonly args: readonly string[];
+  readonly clock: string | null;
+  readonly config: string;
+  readonly pid: number;
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 describe("readArguments", () => {
-  test("reads the test clock and the command after --", () => {
+  test("reads --test-clock wherever it stands, and every other argument as the command, as 1.0 does", () => {
     assert.deepEqual(readArguments([]), { ok: true, testClock: false, command: null });
     assert.deepEqual(readArguments(["--test-clock"]), { ok: true, testClock: true, command: null });
+    assert.deepEqual(readArguments(["--"]), { ok: true, testClock: false, command: null });
+    assert.deepEqual(readArguments(["--test-clock", "--"]), { ok: true, testClock: true, command: null });
     assert.deepEqual(readArguments(["--test-clock", "--", "node", "a.ts", "--suite", "full"]), {
       ok: true,
       testClock: true,
       command: ["node", "a.ts", "--suite", "full"],
+    });
+    assert.deepEqual(readArguments(["echo", "hi"]), { ok: true, testClock: false, command: ["echo", "hi"] });
+    assert.deepEqual(readArguments(["echo", "--", "x"]), { ok: true, testClock: false, command: ["echo", "x"] });
+    assert.deepEqual(readArguments(["echo", "hi", "--test-clock"]), {
+      ok: true,
+      testClock: true,
+      command: ["echo", "hi"],
     });
     assert.deepEqual(readArguments(["--", "node", "--test-clock", "--", "x"]), {
       ok: true,
@@ -92,10 +134,12 @@ describe("readArguments", () => {
     });
   });
 
-  test("refuses an unknown option, a stray argument, a value for the switch and an empty command", () => {
-    for (const args of [["--bogus"], ["node"], ["--test-clock=on"], ["--"], ["node", "--", "x"]]) {
-      assert.equal(readArguments(args).ok, false, JSON.stringify(args));
-    }
+  test("puts 1.0's words before a problem with the arguments", () => {
+    assert.deepEqual(readArguments(["--test-clock=on"]), {
+      ok: false,
+      problem: "The arguments cannot be read: Option '--test-clock' does not take an argument",
+    });
+    assert.deepEqual(readArguments(["echo", "--bogus"]).ok, false);
   });
 });
 
@@ -106,36 +150,63 @@ describe("runLocal", { timeout: 120_000 }, () => {
     assert.equal(status, 3, stderr);
     const lines = stdout.trimEnd().split("\n");
     assert.equal(lines.length, 1, stdout);
-    const seen = JSON.parse(lines[0] ?? "") as { args: string[]; clock: string | null; config: string };
+    const seen = JSON.parse(lines[0] ?? "") as Probed;
     assert.deepEqual(seen.args.slice(0, 2), ["3", "--config"]);
+    assert.equal(seen.args.length, 3);
     assert.equal(seen.clock, null, "The test clock is off");
     assert.equal(existsSync(seen.config), false, "The config file is gone");
     assert.equal(stderr, "");
   });
 
-  test("turns the test clock on with --test-clock", async () => {
-    const { status, stdout, stderr } = await start(["--test-clock", "--", process.execPath, PROBE, "0"]).ended;
-    assert.equal(status, 0, stderr);
-    assert.equal((JSON.parse(stdout) as { clock: string | null }).clock, "on");
+  test("runs a command given without --, and drops a -- among its arguments, as 1.0 does", async () => {
+    const { status, stdout, stderr } = await start([process.execPath, PROBE, "4", "--", "x"]).ended;
+    assert.equal(status, 4, stderr);
+    const seen = JSON.parse(stdout) as Probed;
+    assert.deepEqual(seen.args.slice(0, 3), ["4", "x", "--config"]);
   });
 
-  test("passes SIGTERM on to the command, and exits with the command's status", async () => {
-    const { child, ended } = start(["--", process.execPath, PROBE, "wait"]);
-    const line = await until(child, /\{.*\}\n/u);
-    const config = (JSON.parse(line) as { config: string }).config;
-    assert.ok(existsSync(config));
-    child.kill("SIGTERM");
-    const { status } = await ended;
-    assert.equal(status, 143);
-    assert.equal(existsSync(dirname(config)), false, "The config file's folder is gone");
+  test("turns the test clock on with --test-clock, wherever it stands", async () => {
+    for (const args of [
+      ["--test-clock", "--", process.execPath, PROBE, "0"],
+      [process.execPath, PROBE, "0", "--test-clock"],
+    ]) {
+      const { status, stdout, stderr } = await start(args).ended;
+      assert.equal(status, 0, stderr);
+      assert.equal((JSON.parse(stdout) as Probed).clock, "on", JSON.stringify(args));
+    }
   });
 
-  test("without a command, prints the Ready line once and runs until SIGTERM or SIGINT", async () => {
+  test("passes SIGTERM and SIGINT on to the command, waits for it, and exits 128 + the signal's number", async () => {
     for (const [signal, expected] of [
       ["SIGTERM", 143],
       ["SIGINT", 130],
     ] as const) {
-      const { child, ended } = start([]);
+      const { child, ended } = start(["--", process.execPath, PROBE, "wait"]);
+      const line = await until(child, /\{.*\}\n/u);
+      const seen = JSON.parse(line) as Probed;
+      assert.ok(existsSync(seen.config));
+      child.kill(signal);
+      const { status, stdout } = await ended;
+      assert.equal(status, expected, `${signal}, though the command exited 0`);
+      assert.ok(stdout.endsWith(`Got ${signal}\n`), `The command got ${signal}: ${stdout}`);
+      assert.equal(alive(seen.pid), false, "The command is not left running");
+      assert.equal(existsSync(dirname(seen.config)), false, "The config file's folder is gone");
+    }
+  });
+
+  test("exits 1 when a signal ends the command", async () => {
+    const { status, stdout, stderr } = await start(["--", process.execPath, PROBE, "kill"]).ended;
+    assert.equal(status, 1);
+    assert.equal(stderr, "");
+    assert.equal((JSON.parse(stdout) as Probed).args[0], "kill");
+  });
+
+  test("with no command, or a bare --, prints the Ready line once and runs until SIGTERM or SIGINT", async () => {
+    for (const [args, signal, expected] of [
+      [[], "SIGTERM", 143],
+      [["--"], "SIGINT", 130],
+    ] as const) {
+      const { child, ended } = start(args);
       const line = await until(child, /^Ready\. Config file: (.+)\n/u);
       const config = line.slice("Ready. Config file: ".length).trimEnd();
       const file = JSON.parse(readFileSync(config, "utf8")) as Record<string, unknown>;
@@ -148,12 +219,21 @@ describe("runLocal", { timeout: 120_000 }, () => {
     }
   });
 
-  test("ends with status 1 and a message on arguments it cannot read", async () => {
-    const { status, stdout, stderr } = await start(["--bogus"]).ended;
-    assert.equal(status, 1);
-    assert.equal(stdout, "");
-    const usage = "Usage: node tools/local-service/run.ts [--test-clock] [-- <command> [arguments]]\n";
-    assert.ok(stderr.startsWith(usage), stderr);
+  test("ends with 1.0's usage line, its words and status 1 on arguments it cannot read", async () => {
+    const cases: [string[], string][] = [
+      [
+        ["--bogus"],
+        "The arguments cannot be read: Unknown option '--bogus'. To specify a positional argument starting " +
+          "with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"\n",
+      ],
+      [["--test-clock=on"], "The arguments cannot be read: Option '--test-clock' does not take an argument\n"],
+    ];
+    for (const [args, words] of cases) {
+      const { status, stdout, stderr } = await start(args).ended;
+      assert.equal(status, 1);
+      assert.equal(stdout, "");
+      assert.equal(stderr, USAGE + words);
+    }
   });
 
   test("ends with status 1 and a message when the Worker does not start", async () => {
@@ -163,12 +243,16 @@ describe("runLocal", { timeout: 120_000 }, () => {
     const { status, stdout, stderr } = await start(["--", process.execPath, PROBE, "0"], broken).ended;
     assert.equal(status, 1);
     assert.equal(stdout, "");
-    assert.match(stderr, /^The local service did not start: /mu);
+    assert.match(stderr, /^The local service did not start: /u);
   });
 
-  test("ends with status 127 when the command cannot be run", async () => {
-    const { status, stderr } = await start(["--", join(scratch, "no-such-command")]).ended;
-    assert.equal(status, 127);
-    assert.match(stderr, /^The command could not be run: /mu);
+  test("ends with 1.0's words and status 1 when the command cannot be started", async () => {
+    const missing = join(scratch, "no-such-command");
+    for (const args of [["--", missing], [missing]]) {
+      const { status, stdout, stderr } = await start(args).ended;
+      assert.equal(status, 1);
+      assert.equal(stdout, "");
+      assert.equal(stderr, `The command did not run: spawn ${missing} ENOENT\n`);
+    }
   });
 });

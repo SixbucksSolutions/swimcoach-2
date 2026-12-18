@@ -18,19 +18,25 @@ node tools/local-service/run.ts [--test-clock] -- <command> [arguments]
 node tools/local-service/run.ts [--test-clock]
 ```
 
+- **Its command line, words and statuses MUST be 1.0's**, as running 1.0 shows them; `run.test.ts` pins each.
+  `--test-clock` is read wherever it stands, and every other argument is the command, so `--` MAY be left out; a `--`
+  itself is dropped, and a bare `--` is no command.
 - **With a command,** the exit status is the command's own. Scripts and CI SHOULD use this form: there is nothing to
-  wait for and nothing to stop. SIGINT and SIGTERM sent to `run.ts` are passed on to the command.
+  wait for and nothing to stop. A command that cannot be started ends `run.ts` with `The command did not run: ` and
+  the system's words, and status 1; so does a command a signal ends, with no words. SIGINT or SIGTERM sent to `run.ts`
+  is passed on to the command, and once the command has ended `run.ts` exits 130 or 143, whatever the command's own
+  status.
 - **Without one,** it prints one line once the service answers, `Ready. Config file: <path>`, and nothing else. A
   script MAY wait for that line, and stops the service with SIGTERM (exit status 143) or SIGINT (130). SIGKILL MUST NOT
   be used: it leaves `workerd` and the config file behind.
 - **The config file** has the command's shape ([`contract/cli.md`](../../contract/cli.md) section 5), with a service
-  token made for that start. It sits in a folder of its own under the system's temporary folder, readable only by its
-  owner, and is removed when the service stops.
+  token made for that start. It is written with 1.0's mode, `0664` less the umask, in a folder of its own under the
+  system's temporary folder that only its owner opens, and is removed when the service stops.
 - **`--test-clock`** turns the test clock on ([`contract/api.md`](../../contract/api.md) section 9). It is off
   otherwise, as in production, whatever the shell, `CLOUDFLARE_ENV`, a `.dev.vars` file or a `.env` file says.
 - **A Worker that does not bundle or start** ends `run.ts` with `The local service did not start:` and Wrangler's
-  words on standard error, and exit status 1. So do arguments it cannot read, after its usage line. A command that
-  cannot be run ends it with status 127.
+  words on standard error, and exit status 1. Arguments it cannot read end it with its usage line, then
+  `The arguments cannot be read: ` and Node's words, and status 1.
 
 Each start is a new, empty board. `run.ts` starts the repository's [`wrangler.jsonc`](../../wrangler.jsonc) at its top
 level, which is production's, and makes its assets folder, `dist/page`, empty, when it is absent, so that the service
@@ -46,10 +52,13 @@ starts before the page is built.
 | The team's published keys | Answered inside the process, through Wrangler's hook for the Worker's outbound requests. Any other request the Worker makes gets `502` |
 
 - **The Worker gets no setting production lacks**, but `SWIMCOACH_TEST_CLOCK` set to `on` when asked, and the stand-in
-  team's domain (`local-service.invalid`) and AUD tag in place of the real ones. `service.ts` checks the settings
-  Wrangler resolved before the service is ready, and a start whose settings differ fails.
+  team's domain (`local-service.invalid`) and AUD tag in place of the real ones. `CLOUDFLARE_ENV`, `.dev.vars`,
+  `.env` files and the shell's variables are kept out while the Worker starts, and `service.ts` then checks the
+  settings Wrangler resolved; a start whose settings differ fails. Each of these defenses has a test that fails
+  without it.
 - **The service token's two headers MUST NOT reach the Worker**; the proxy drops them.
-- Every listener is on 127.0.0.1. Wrangler's telemetry is off, and nothing is persisted.
+- Every listener is on 127.0.0.1: the proxy's, Wrangler's and `workerd`'s, which a test reads from the sockets
+  themselves. Wrangler's telemetry is off, and nothing is persisted.
 - It shows nothing about Cloudflare itself: the real Access policies, the network and the deployed settings are
   proven only against a deployment.
 

@@ -1,16 +1,18 @@
 // The local service's own tests (docs/design.md, section 4.4): each starts the stand-in Worker of stand-in/ through
 // startLocalService, and looks at what reached it.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { after, before, describe, test } from "node:test";
-import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from "jose";
+import { createLocalJWKSet, decodeJwt, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from "jose";
 import { readConfig } from "../../shared/config.ts";
 import { TEST_CLOCK_ON } from "../../shared/contract.ts";
-import { CLIENT_ID, TEAM_DOMAIN } from "./access.ts";
+import { CLIENT_ID, createStandInTeam, startProxy, TEAM_DOMAIN } from "./access.ts";
 import { type LocalService, startLocalService } from "./api.ts";
+import { type Bindings, settingsProblem } from "./service.ts";
 import type { Echo } from "./stand-in/worker.ts";
 
 const STAND_IN = join(import.meta.dirname, "stand-in");
@@ -52,6 +54,48 @@ async function count(service: LocalService): Promise<number> {
   return (JSON.parse(answer.text) as { count: number }).count;
 }
 
+/** Runs `body` with the shell's variables set as given, and puts them back after. */
+async function withShell<T>(variables: Readonly<Record<string, string>>, body: () => Promise<T>): Promise<T> {
+  const saved = Object.fromEntries(Object.keys(variables).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, variables);
+  try {
+    return await body();
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+  }
+}
+
+/** The settings the Worker of `config` gets with the test clock off, which MUST be the stand-in team's two alone. */
+async function settingsOf(config: string): Promise<Readonly<Record<string, string>>> {
+  const service = await startLocalService({ wranglerConfig: config, testClock: false });
+  try {
+    return (await echo(service)).settings;
+  } finally {
+    await service.close();
+  }
+}
+
+/** This process and every process it started, by pid. */
+function processTree(pid: number): number[] {
+  let children: number[] = [];
+  try {
+    children = execFileSync("ps", ["-o", "pid=", "--ppid", String(pid)], { encoding: "utf8" })
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "")
+      .map(Number);
+  } catch {
+    // ps exits 1 for a process with no children.
+  }
+  return [pid, ...children.flatMap(processTree)];
+}
+
 /** A copy of the stand-in's config in a folder of its own, whose main is the stand-in's Worker. */
 function configCopy(change: (config: Record<string, unknown>) => void = () => {}): string {
   const folder = mkdtempSync(join(tmpdir(), "swimcoach-local-test-"));
@@ -82,8 +126,34 @@ describe("the stand-in for Access, with the test clock off", { timeout: 120_000 
     assert.equal(read.config.access_client_id, CLIENT_ID);
     assert.match(read.config.access_client_secret, /^[0-9a-f]{64}$/u);
     if (process.platform !== "win32") {
-      assert.equal(statSync(service.config).mode & 0o777, 0o600, "Only its owner reads the file");
+      const reference = join(mkdtempSync(join(tmpdir(), "swimcoach-local-test-")), "mode");
+      writeFileSync(reference, "", { mode: 0o664 });
+      const expected = statSync(reference).mode & 0o777;
+      rmSync(dirname(reference), { recursive: true, force: true });
+      assert.equal(statSync(service.config).mode & 0o777, expected, "1.0's mode, 0664 less the umask");
       assert.equal(statSync(dirname(service.config)).mode & 0o777, 0o700, "Only its owner opens the folder");
+      assert.ok(readFileSync(service.config, "utf8").endsWith("\n}\n"));
+    }
+  });
+
+  test("binds every listener of the service, the proxy's and the Worker's, to 127.0.0.1", (context) => {
+    if (process.platform !== "linux") {
+      context.skip("ss and ps --ppid are Linux's");
+      return;
+    }
+    const pids = processTree(process.pid);
+    const listening = execFileSync("ss", ["-H", "-l", "-t", "-u", "-n", "-p"], { encoding: "utf8" })
+      .split("\n")
+      .filter((line) => pids.some((pid) => line.includes(`pid=${String(pid)},`)));
+    const local = listening.map((line) => line.trim().split(/\s+/u)[4] ?? "");
+    const port = new URL(service.url).port;
+    assert.ok(local.includes(`127.0.0.1:${port}`), `ss sees the proxy's own socket: ${listening.join("\n")}`);
+    assert.ok(
+      listening.some((line) => line.includes('"workerd"')),
+      `ss sees the Worker's sockets: ${listening.join("\n")}`,
+    );
+    for (const [index, address] of local.entries()) {
+      assert.match(address, /^127\.0\.0\.1:\d+$/u, listening[index]);
     }
   });
 
@@ -152,6 +222,21 @@ describe("the stand-in for Access, with the test clock off", { timeout: 120_000 
     assert.equal(payload.sub, "");
   });
 
+  test("signs with the published key's kid, good for an hour from the moment of the request", async () => {
+    const before = Math.floor(Date.now() / 1000);
+    const seen = await echo(service);
+    const after = Math.ceil(Date.now() / 1000);
+    const assertion = seen.headers["cf-access-jwt-assertion"] ?? "";
+    assert.ok(seen.keys !== null && "status" in seen.keys);
+    const published = (seen.keys.body as JSONWebKeySet).keys;
+    assert.equal(published.length, 1);
+    assert.equal(decodeProtectedHeader(assertion).kid, published[0]?.kid);
+    const { iat = 0, nbf, exp } = decodeJwt(assertion);
+    assert.ok(iat >= before && iat <= after, `iat ${String(iat)} is the request's time`);
+    assert.equal(nbf, iat);
+    assert.equal(exp, iat + 3600);
+  });
+
   test("gives a new assertion for each request", async () => {
     const first = (await echo(service)).headers["cf-access-jwt-assertion"];
     await new Promise((done) => setTimeout(done, 1100));
@@ -180,6 +265,16 @@ describe("the stand-in for Access, with the test clock off", { timeout: 120_000 
       const answer = await get(service, path, tokenHeaders(token(service)));
       assert.deepEqual(JSON.parse(answer.text), { ok: true, status: 502 }, url);
     }
+    const certs = encodeURIComponent(`https://${TEAM_DOMAIN}/cdn-cgi/access/certs`);
+    for (const [method, status] of [
+      ["GET", 200],
+      ["POST", 502],
+      ["PUT", 502],
+    ] as const) {
+      const path = `/__stand-in/outbound?url=${certs}&method=${method}`;
+      const answer = await get(service, path, tokenHeaders(token(service)));
+      assert.deepEqual(JSON.parse(answer.text), { ok: true, status }, `${method} of the keys`);
+    }
   });
 });
 
@@ -196,38 +291,88 @@ describe("the test clock", { timeout: 120_000 }, () => {
     }
   });
 
-  test("stays off whatever a .dev.vars file, a .env file, CLOUDFLARE_ENV or the shell says", async () => {
+  test("stays off whatever a .dev.vars or .env file beside the config says", async () => {
     const config = configCopy();
     const folder = dirname(config);
     writeFileSync(join(folder, ".dev.vars"), "SWIMCOACH_TEST_CLOCK=on\nFROM_DEV_VARS=1\n");
     writeFileSync(join(folder, ".env"), "SWIMCOACH_TEST_CLOCK=on\nFROM_DOT_ENV=1\n");
+    try {
+      assert.deepEqual(Object.keys(await settingsOf(config)).sort(), ["ACCESS_AUD", "ACCESS_TEAM_DOMAIN"]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  test("stays off whatever CLOUDFLARE_ENV says: the config's top level is used", async () => {
+    await withShell({ CLOUDFLARE_ENV: "test" }, async () => {
+      assert.deepEqual(Object.keys(await settingsOf(WRANGLER_CONFIG)).sort(), ["ACCESS_AUD", "ACCESS_TEAM_DOMAIN"]);
+      assert.equal(process.env.CLOUDFLARE_ENV, "test", "The shell's variable is put back");
+    });
+  });
+
+  test("stays off whatever the shell says, for a config that declares the switch a secret", async () => {
+    const config = configCopy((raw) => {
+      raw.secrets = { required: ["SWIMCOACH_TEST_CLOCK"] };
+    });
     const shell = {
       SWIMCOACH_TEST_CLOCK: "on",
-      CLOUDFLARE_ENV: "test",
       CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
       CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: "true",
     };
-    const saved = Object.fromEntries(Object.keys(shell).map((name) => [name, process.env[name]]));
-    Object.assign(process.env, shell);
     try {
-      const service = await startLocalService({ wranglerConfig: config, testClock: false });
-      try {
-        assert.deepEqual(process.env.CLOUDFLARE_ENV, "test", "The shell's variables are put back");
-        const seen = await echo(service);
-        assert.deepEqual(Object.keys(seen.settings).sort(), ["ACCESS_AUD", "ACCESS_TEAM_DOMAIN"]);
-        assert.equal(seen.settings.ACCESS_TEAM_DOMAIN, TEAM_DOMAIN);
-      } finally {
-        await service.close();
-      }
+      await withShell(shell, async () => {
+        assert.deepEqual(Object.keys(await settingsOf(config)).sort(), ["ACCESS_AUD", "ACCESS_TEAM_DOMAIN"]);
+        assert.equal(process.env.CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV, "true", "The shell's variable is put back");
+      });
     } finally {
-      for (const [name, value] of Object.entries(saved)) {
-        if (value === undefined) {
-          delete process.env[name];
-        } else {
-          process.env[name] = value;
-        }
-      }
-      rmSync(folder, { recursive: true, force: true });
+      rmSync(dirname(config), { recursive: true, force: true });
+    }
+  });
+
+  test("stays off whatever CLOUDFLARE_INCLUDE_PROCESS_ENV and the shell say", async () => {
+    await withShell({ SWIMCOACH_TEST_CLOCK: "on", CLOUDFLARE_INCLUDE_PROCESS_ENV: "true" }, async () => {
+      assert.deepEqual(Object.keys(await settingsOf(WRANGLER_CONFIG)).sort(), ["ACCESS_AUD", "ACCESS_TEAM_DOMAIN"]);
+    });
+  });
+});
+
+describe("settingsProblem", () => {
+  const plain = (value: string) => ({ type: "plain_text", value }) as const;
+  const expected = { ACCESS_TEAM_DOMAIN: TEAM_DOMAIN, ACCESS_AUD: "a".repeat(64) };
+  const good: Bindings = { ACCESS_TEAM_DOMAIN: plain(TEAM_DOMAIN), ACCESS_AUD: plain("a".repeat(64)) };
+  const topLevel = { ACCESS_TEAM_DOMAIN: "x", ACCESS_AUD: "y", OTHER: "z" };
+
+  test("passes the service's own settings, and the config's top level's", () => {
+    assert.equal(settingsProblem(good, topLevel, expected), null);
+    assert.equal(settingsProblem({ ...good, OTHER: plain("z") }, topLevel, expected), null);
+    const clock = { ...expected, SWIMCOACH_TEST_CLOCK: TEST_CLOCK_ON };
+    assert.equal(settingsProblem({ ...good, SWIMCOACH_TEST_CLOCK: plain(TEST_CLOCK_ON) }, topLevel, clock), null);
+  });
+
+  test("refuses a setting from a file or the shell, a wrong value, an unasked test clock and a stranger", () => {
+    const cases: [Bindings, Readonly<Record<string, string>>, RegExp][] = [
+      [{ ...good, FILE: { type: "secret_text", value: "1" } }, expected, /FILE came from a file or the shell/u],
+      [{ ...good, ACCESS_AUD: plain("b".repeat(64)) }, expected, /ACCESS_AUD is not the local service's own value/u],
+      [{ ACCESS_TEAM_DOMAIN: plain(TEAM_DOMAIN) }, expected, /ACCESS_AUD is not the local service's own value/u],
+      [{ ...good, SWIMCOACH_TEST_CLOCK: plain("on") }, expected, /SWIMCOACH_TEST_CLOCK is set/u],
+      [good, { ...expected, SWIMCOACH_TEST_CLOCK: TEST_CLOCK_ON }, /SWIMCOACH_TEST_CLOCK is not the local service's/u],
+      [{ ...good, STRANGER: plain("1") }, expected, /STRANGER is not a setting of the config's top level/u],
+    ];
+    for (const [bindings, wanted, problem] of cases) {
+      assert.match(settingsProblem(bindings, topLevel, wanted) ?? "", problem);
+    }
+  });
+});
+
+describe("the proxy", { timeout: 60_000 }, () => {
+  test("binds its socket to 127.0.0.1, as the socket itself says", async () => {
+    const proxy = await startProxy(await createStandInTeam(), new URL("http://127.0.0.1:9"));
+    try {
+      assert.equal(proxy.address.address, "127.0.0.1");
+      assert.equal(proxy.address.family, "IPv4");
+      assert.equal(proxy.url, `http://127.0.0.1:${String(proxy.address.port)}`);
+    } finally {
+      await proxy.close();
     }
   });
 });

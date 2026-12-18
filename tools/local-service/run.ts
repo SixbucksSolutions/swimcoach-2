@@ -2,9 +2,10 @@
 //
 //   node tools/local-service/run.ts [--test-clock] [-- <command> [arguments]]
 //
-// With a command, it adds "--config <file>" at the command's end, runs it, stops the service and exits with the
-// command's status. Without one, it prints "Ready. Config file: <path>" once the service answers, and runs until
-// SIGINT or SIGTERM. A service that does not start ends it with a message and status 1. README.md says more.
+// Its command line, its words and its statuses MUST be 1.0's, as running 1.0 shows them (RFC 2119). With a command,
+// it adds "--config <file>" at the command's end, runs it, stops the service and exits with the command's status.
+// Without one, it prints "Ready. Config file: <path>" once the service answers, and runs until SIGINT or SIGTERM. A
+// service that does not start ends it with a message and status 1. README.md says more.
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
 import { join } from "node:path";
@@ -24,41 +25,23 @@ export type Request =
   | { readonly ok: true; readonly testClock: boolean; readonly command: readonly string[] | null }
   | { readonly ok: false; readonly problem: string };
 
-/** Reads the arguments after run.ts. A command, when there is one, follows "--" and is not read. */
+/**
+ * Reads the arguments after run.ts as 1.0 does: --test-clock wherever it stands, and every other argument, those after
+ * "--" included, is the command. "--" itself is dropped, so a bare "--" is no command.
+ */
 export function readArguments(args: readonly string[]): Request {
-  const parse = () =>
-    parseArgs({
+  try {
+    const { values, positionals } = parseArgs({
       args: [...args],
       options: { "test-clock": { type: "boolean" } },
       allowPositionals: true,
       strict: true,
-      tokens: true,
-    } as const);
-  let parsed: ReturnType<typeof parse>;
-  try {
-    parsed = parse();
+    });
+    return { ok: true, testClock: values["test-clock"] === true, command: positionals.length > 0 ? positionals : null };
   } catch (error) {
-    return { ok: false, problem: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, problem: `The arguments cannot be read: ${message}` };
   }
-  const end = parsed.tokens.find((token) => token.kind === "option-terminator");
-  const stray: string[] = [];
-  for (const token of parsed.tokens) {
-    if (token.kind === "positional" && (end === undefined || token.index < end.index)) {
-      stray.push(token.value);
-    }
-  }
-  if (stray.length > 0) {
-    return { ok: false, problem: `The command goes after "--", and this came before it: ${stray.join(" ")}` };
-  }
-  const testClock = parsed.values["test-clock"] === true;
-  if (end === undefined) {
-    return { ok: true, testClock, command: null };
-  }
-  const command = args.slice(end.index + 1);
-  if (command.length === 0) {
-    return { ok: false, problem: 'No command follows "--".' };
-  }
-  return { ok: true, testClock, command };
 }
 
 /** An error's message and those of its causes, one after the other: Wrangler's own words are in the causes. */
@@ -75,29 +58,43 @@ function signalStatus(signal: NodeJS.Signals): number {
   return 128 + (constants.signals[signal] ?? 0);
 }
 
-/** Runs the command with --config added, and resolves with its status. Signals that reach run.ts are passed on. */
+/**
+ * Runs the command with --config added, and resolves with run.ts's status, as 1.0 gives it: the command's own when it
+ * exits, 1 when it cannot be started or a signal ends it, and 128 + the signal's number when SIGINT or SIGTERM reaches
+ * run.ts. Such a signal is passed on, and run.ts waits for the command to end, so that it is never left running.
+ */
 function runCommand(command: readonly string[], config: string): Promise<number> {
   const [program = "", ...rest] = command;
   return new Promise((done) => {
     const child = spawn(program, [...rest, "--config", config], { stdio: "inherit" });
+    let received: NodeJS.Signals | null = null;
+    let ended = false;
     const pass = (signal: NodeJS.Signals): void => {
+      received ??= signal;
       child.kill(signal);
     };
     for (const signal of SIGNALS) {
       process.on(signal, pass);
     }
     const finish = (status: number): void => {
+      if (ended) {
+        return;
+      }
+      ended = true;
       for (const signal of SIGNALS) {
         process.off(signal, pass);
       }
-      done(status);
+      done(received === null ? status : signalStatus(received));
     };
     child.on("error", (error) => {
-      process.stderr.write(`The command could not be run: ${error.message}\n`);
-      finish(127);
+      if (ended) {
+        return;
+      }
+      process.stderr.write(`The command did not run: ${error.message}\n`);
+      finish(1);
     });
-    child.on("exit", (code, signal) => {
-      finish(code ?? (signal === null ? 1 : signalStatus(signal)));
+    child.on("exit", (code) => {
+      finish(code ?? 1);
     });
   });
 }

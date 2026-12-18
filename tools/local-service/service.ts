@@ -25,17 +25,25 @@ const ANSWER_MS = 30_000;
 /** The answer to any outbound request of the Worker but its fetch of the team's keys. */
 export const REFUSED = "The local service lets the Worker reach no address but its team's published keys.";
 
-type Worker =Awaited<ReturnType<typeof unstable_startWorker>>;
+type Worker = Awaited<ReturnType<typeof unstable_startWorker>>;
+/** The Worker's settings and bindings as Wrangler resolved them, by name. */
+export type Bindings = NonNullable<Worker["config"]["bindings"]>;
 type StartInput = Parameters<typeof unstable_startWorker>[0];
 type Outbound = NonNullable<NonNullable<StartInput["dev"]>["outboundService"]>;
 
 /**
- * The variables of the shell that would let Wrangler give the Worker a setting of its own choosing: another
- * environment of the config, the shell's variables, or a .env file. Each is set as here while the Worker starts.
+ * The variables of the shell that would let Wrangler give the Worker a setting of its own choosing, each set as here
+ * while the Worker starts.
+ *
+ * - CLOUDFLARE_ENV picks another environment of the config.
+ * - CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV "false" keeps Wrangler from reading .env files and the shell's variables,
+ *   which it reads for a config that declares secrets, whatever CLOUDFLARE_INCLUDE_PROCESS_ENV says. Wrangler reads
+ *   that variable nowhere else, so it needs no setting here.
+ *
+ * A .dev.vars file is kept out by envFiles, below.
  */
 const QUIET: Readonly<Record<string, string | undefined>> = {
   CLOUDFLARE_ENV: undefined,
-  CLOUDFLARE_INCLUDE_PROCESS_ENV: undefined,
   CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: "false",
   WRANGLER_SEND_METRICS: "false",
 };
@@ -70,13 +78,13 @@ function expectedSettings(team: StandInTeam, testClock: boolean): Record<string,
 }
 
 /** Why the Worker's resolved settings are not what this service gives it, or null when they are. */
-function settingsProblem(
-  worker: Worker,
+export function settingsProblem(
+  bindings: Bindings,
   topLevel: Readonly<Record<string, unknown>>,
   expected: Readonly<Record<string, string>>,
 ): string | null {
   const found: Record<string, string> = {};
-  for (const [name, binding] of Object.entries(worker.config.bindings ?? {})) {
+  for (const [name, binding] of Object.entries(bindings)) {
     if (binding.type === "secret_text") {
       return `${name} came from a file or the shell.`;
     }
@@ -176,7 +184,7 @@ export async function startLocalService(options: LocalOptions): Promise<LocalSer
       });
       undo.push(() => started.dispose());
       await started.ready;
-      const problem = settingsProblem(started, config.vars, expected);
+      const problem = settingsProblem(started.config.bindings ?? {}, config.vars, expected);
       if (problem !== null) {
         throw new Error(`The Worker's settings are not the local service's: ${problem}`);
       }
@@ -187,7 +195,7 @@ export async function startLocalService(options: LocalOptions): Promise<LocalSer
     await answers(proxy.url, team);
     const config = join(folder, "cli.json");
     const file = { url: proxy.url, access_client_id: team.clientId, access_client_secret: team.clientSecret };
-    writeFileSync(config, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 });
+    writeFileSync(config, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o664 });
     return { url: proxy.url, config, close };
   } catch (error) {
     await close();

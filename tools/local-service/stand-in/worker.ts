@@ -1,7 +1,7 @@
 // The stand-in Worker (docs/design.md, section 2.8): it answers with what reached it, so that the local service's
 // tests can see what the service gives a Worker. It is not 2.0's Worker and knows nothing of the board.
 //
-//   GET /__stand-in/outbound?url=<url>   fetches <url> and says whether it could
+//   GET /__stand-in/outbound?url=<url>   fetches <url>, with &method=<method> or GET, and says what came back
 //   GET /__stand-in/count                adds one to a count kept in a Durable Object, and answers the count
 //   anything else                        the request, its body, the Worker's settings, and the team's keys as fetched
 
@@ -55,9 +55,9 @@ export class Counter {
   }
 }
 
-async function outbound(url: string): Promise<Response> {
+async function outbound(url: string, method: string): Promise<Response> {
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, { method });
     return Response.json({ ok: true, status: response.status });
   } catch (error) {
     return Response.json({ ok: false, error: String(error) });
@@ -87,7 +87,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/__stand-in/outbound") {
-      return outbound(url.searchParams.get("url") ?? "");
+      return outbound(url.searchParams.get("url") ?? "", url.searchParams.get("method") ?? "GET");
     }
     if (url.pathname === "/__stand-in/count") {
       return env.COUNTER.get(env.COUNTER.idFromName("count")).fetch(request);
