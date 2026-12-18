@@ -1091,7 +1091,7 @@ export interface Departures {
   readonly Notice: ComponentType<{ readonly entry: DisplayEntry }>;
 }
 
-/** The stub keeps no departed display, and its Notice draws nothing. */
+/** Keeps the display in view whose milestone leaves the board, counts it down from 5, and takes the viewer back. */
 export declare function installDepartures(page: PageApi): Departures;
 ```
 

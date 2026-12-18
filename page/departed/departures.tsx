@@ -4,6 +4,10 @@
 //
 // The countdown is timed with performance.now() and setTimeout, which the suite's clock controls (page-hooks.md,
 // "The clock"): it is an interval of the page's own, not a time from the board.
+//
+// The notice fades in as it appears, over 0.3 s ease-out, as a move made with animate() (page-hooks.md, "A move"),
+// and lands at once under reduced motion (brand.md section 6). No document gives the fade, so it was measured on
+// 1.0's own page (localswim #0135): an opacity fade of the box and its words together, in place.
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { StateBody } from "../../shared/contract.ts";
@@ -17,7 +21,13 @@ interface Countdown {
   timer: ReturnType<typeof setTimeout> | null;
   /** The countdown has run out or the notice was tapped: the viewer is on the way back. */
   ending: boolean;
+  /** The notice has been drawn, and faded in unless motion was reduced. */
+  shown: boolean;
 }
+
+/** The notice's fade-in as it appears. */
+const FADE_IN: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];
+const FADE_IN_TIMING: KeyframeAnimationOptions = { duration: 300, easing: "ease-out", delay: 0 };
 
 export function createDepartures(page: PageApi): Departures {
   const countdowns = new Map<DisplayKey, Countdown>();
@@ -91,7 +101,12 @@ export function createDepartures(page: PageApi): Departures {
     }
     for (const key of departed) {
       if (!countdowns.has(key)) {
-        const countdown: Countdown = { endsAt: performance.now() + COUNTDOWN_MS, timer: null, ending: false };
+        const countdown: Countdown = {
+          endsAt: performance.now() + COUNTDOWN_MS,
+          timer: null,
+          ending: false,
+          shown: false,
+        };
         countdowns.set(key, countdown);
         schedule(key, countdown);
       }
@@ -114,6 +129,20 @@ export function createDepartures(page: PageApi): Departures {
     };
   }
 
+  /**
+   * Fades the notice in the first time it is drawn for a departure, in the task of the render() that draws it: a ref
+   * is called as Preact puts the element in, so no frame shows it before its fade.
+   */
+  function appeared(countdown: Countdown, note: HTMLElement | null): void {
+    if (note === null || countdown.shown) {
+      return;
+    }
+    countdown.shown = true;
+    if (!page.reducedMotion()) {
+      note.animate(FADE_IN, FADE_IN_TIMING);
+    }
+  }
+
   /** The .gone-note above a departed display's .back: the whole notice is the way back (UX-187, UX-188). */
   function Notice(props: { readonly entry: DisplayEntry }): JSX.Element | null {
     const { entry } = props;
@@ -124,7 +153,7 @@ export function createDepartures(page: PageApi): Departures {
       return null;
     }
     return (
-      <div class="gone-note">
+      <div class="gone-note" ref={(note) => appeared(countdown, note)}>
         <button type="button" onClick={() => void back(entry.key)}>
           {titleOf(entry)} is off the board · back to all projects in <b>{secondsLeft(leftMs(countdown))}</b> s
         </button>

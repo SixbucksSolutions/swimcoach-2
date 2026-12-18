@@ -38,7 +38,8 @@ export function nextEntries(
     }
     const leftNow = !entry.departed && entry.key === viewing;
     if (kept.has(entry.key) || leftNow) {
-      entries.splice(Math.min(index, entries.length), 0, { key: entry.key, milestone: entry.milestone, departed: true });
+      const held = { key: entry.key, milestone: entry.milestone, departed: true };
+      entries.splice(Math.min(index, entries.length), 0, held);
     }
   });
   return entries;

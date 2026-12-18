@@ -27,7 +27,10 @@ function bodyOf(...milestones: Milestone[]): StateBody {
 
 /** The strip as keys, a departed display's marked with a trailing "!". */
 function shape(entries: readonly DisplayEntry[]): string[] {
-  return entries.map((entry) => (entry.milestone === null ? "*" : entry.milestone.project) + (entry.departed ? "!" : ""));
+  return entries.map((entry) => {
+    const name = entry.milestone === null ? "*" : entry.milestone.project;
+    return entry.departed ? `${name}!` : name;
+  });
 }
 
 const NONE: ReadonlySet<string> = new Set();
