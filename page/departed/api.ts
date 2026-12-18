@@ -2,8 +2,7 @@
 import type { ComponentType } from "preact";
 import type { Milestone, StateBody } from "../../shared/contract.ts";
 import type { DisplayKey, PageApi } from "../frame/api.ts";
-import { milestoneKey } from "../../shared/contract.ts";
-import { OVERVIEW } from "../frame/api.ts";
+import { createDepartures } from "./departures.tsx";
 
 /** One display of the strip. The overview has no milestone. A departed display keeps its last one. */
 export interface DisplayEntry {
@@ -22,18 +21,6 @@ export interface Departures {
 }
 
 /** The stub keeps no departed display, and its Notice draws nothing. */
-export function installDepartures(_page: PageApi): Departures {
-  return {
-    next(_prev, body) {
-      return [
-        { key: OVERVIEW, milestone: null, departed: false },
-        ...body.milestones.map((milestone) => ({
-          key: milestoneKey(milestone.project, milestone.milestone),
-          milestone,
-          departed: false,
-        })),
-      ];
-    },
-    Notice: () => null,
-  };
+export function installDepartures(page: PageApi): Departures {
+  return createDepartures(page);
 }
