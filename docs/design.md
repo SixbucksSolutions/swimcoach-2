@@ -1002,8 +1002,8 @@ turn 2 edit them. A turn 2 card that needs another dependency or setting asks th
 | `acceptance:ui` | `npm run build && node acceptance/ui/run.ts --local dist/page` |
 | `acceptance:live` | `npm run build && node tools/local-service/run.ts -- node acceptance/live/run.ts --command node --command command/main.ts` |
 
-No linter and no formatter runs. The compiler's checks for unused names are the only lint, and a name the code does not
-use MUST NOT be left in it (1.0's `docs/planning/2.0-questions.md`, item 28.5, which leaves a linter and a formatter to
+No linter and no formatter runs. The compiler's checks for unused names are the only lint: `tsc -b` fails on an unused
+local, import or parameter (1.0's `docs/planning/2.0-questions.md`, item 28.5, which leaves a linter and a formatter to
 2.1).
 
 ### 4.3 The build
