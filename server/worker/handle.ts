@@ -28,6 +28,12 @@ export function testClockOn(setting: string | undefined): boolean {
 /** The header's one form (api.md 9). */
 const CLOCK_VALUE = /^[0-9]{1,12}(\.[0-9]{1,6})?$/u;
 
+/**
+ * The start of the line a refused sign-in writes to the Worker's log, before the check's reason. The reason MUST go
+ * there and never into the 401's body, whose words the contract fixes (design 2.4).
+ */
+export const REFUSED_LOG = "Sign-in refused:";
+
 /** How the Worker's own answers are cached: never (api.md 1). */
 const NO_STORE = "no-store";
 
@@ -281,6 +287,8 @@ async function pageFile(request: Request, deps: Deps): Promise<Response> {
 async function pipeline(request: Request, deps: Deps): Promise<Response> {
   const access = await deps.access.check(request.headers, deps.now());
   if (!access.ok) {
+    // One line a refused request, with every run of space and line breaks in the reason made one space.
+    console.warn(`${REFUSED_LOG} ${access.why.replace(/\s+/gu, " ")}`);
     return failure("unauthenticated");
   }
   const route = routeOf(new URL(request.url).pathname);
