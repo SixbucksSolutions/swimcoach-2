@@ -303,8 +303,9 @@ section.page.departed > :not(.gone-note) {
 
 /* ---- The clock hand, drawn by page/kit/hand.tsx ---- */
 
-/* The stroke is 4 units wide, 1.0's computed stroke-width (docs/proofs/look.md). The hand's shape and its place are
-   2.0's own until turn 6 draws them from 1.0's measured boxes. */
+/* stroke-width: 4 is measured: the computed stroke-width of the <path> in 1.0's hand, 4px in its 24-unit square
+   (docs/proofs/look.md). Every other value here is main's, 2.0's own. The hand's shape and place stay 2.0's until
+   turn 6 draws them from 1.0's measured boxes. */
 svg.hand {
   display: block;
   width: 24px;

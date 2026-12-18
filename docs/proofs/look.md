@@ -163,8 +163,9 @@ to the architect for turn 6.
   sharp down" with its hand in 1.0, and "RTR" with no hand in 2.0 (*measured*: text and boxes). `heroOf` in
   `page/project/model.ts` drops the hand when the page's own `callReason` is `silent`; 1.0 keys it on the server's
   `reason`. Small.
-- **The Cards are `<button>` elements in 1.0**, and `div.pc` in 2.0 (*measured*: tag names). Focus and the keyboard
-  differ; the look does not. Small, with care for the motion's selectors.
+- **The Cards are `<button>` elements in 1.0**, and `div.pc` in 2.0. This finding came from the elements' tag names,
+  which the architect ruled on 2026-12-18 are like class names (item 25 on Terry's list), so this card changes nothing
+  for it. Focus and the keyboard differ; the look does not. Small, with care for the motion's selectors.
 - **The wordmark has `cursor: pointer` in 1.0** (*measured*: computed style). A pointer, not a pixel.
 - **1.0's Health box sets 13 px, `nowrap` and `tabular-nums` on itself**, 2.0's on its `b` (*measured*: computed
   style). Nothing drawn differs.
