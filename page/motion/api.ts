@@ -22,6 +22,11 @@ export interface OverviewDom {
   readonly doneBar: HTMLElement | null;
   card(key: string): HTMLElement | null;
   ghost(key: string): HTMLElement | null;
+  /**
+   * Draws the overview again from the last good body, as PageApi.redraw() does: how play() takes out a ghost once its
+   * exit has ended, or at once when nothing may move.
+   */
+  redraw(): void;
 }
 
 /** Why nothing may move now (UX-190, UX-235, UX-251). Read at the time of the call. */
@@ -44,11 +49,4 @@ export interface OverviewMotion {
 }
 
 /** The overview's motion. The stub moves nothing and draws no ghost. */
-export function createOverviewMotion(): OverviewMotion {
-  return {
-    leaving: () => [],
-    measure: () => undefined,
-    play: () => undefined,
-    warn: () => undefined,
-  };
-}
+export { createOverviewMotion } from "./motion.ts";

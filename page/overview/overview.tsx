@@ -28,6 +28,11 @@ const TITLE_MIN = 14;
 const TITLE_STEP = 0.1;
 /** The most steps a name is shrunk by after its first guess, should the guess leave it a hair too wide. */
 const TITLE_TRIES = 20;
+/** The RTR's least and greatest size, in px, as overview.css's `.rt` rule writes them. */
+const FIGURE_MIN = 18;
+const FIGURE_MAX = 52;
+/** An RTR size that differs by less than this, in px, is its size at rest. */
+const SAME_FIGURE_PX = 0.01;
 /** A slot height that differs by less than this is the same slot. */
 const SAME_SLOT_PX = 0.01;
 const GTK = "GO TO KEYBOARD";
@@ -62,9 +67,40 @@ function setTitleSize(title: HTMLElement, size: number | null): void {
   }
 }
 
+/**
+ * The RTR's size at rest in a slot, as overview.css's `.rt` rule works it out from the Card's own height: half of it
+ * less 16 px, over 1.3, between 18 and 52 px. WebKit lays the height out in 64ths of a px.
+ */
+function figureAtRest(slot: number): number {
+  const height = Math.floor(slot * 64) / 64;
+  return Math.min(FIGURE_MAX, Math.max(FIGURE_MIN, (height / 2 - 16) / 1.3));
+}
+
+/**
+ * How much wider a Title line is at rest than now, in px. The RTR follows its Card's height as the Card glides, so a
+ * Title fitted mid-glide is fitted for the room it has at rest: the RTR's box is all in em, so it scales with its size.
+ */
+function roomToCome(title: HTMLElement, slot: number): number {
+  const figure = title.closest(".pc")?.querySelector<HTMLElement>(".rt") ?? null;
+  if (figure === null) {
+    return 0;
+  }
+  const now = Number.parseFloat(getComputedStyle(figure).fontSize);
+  const rest = figureAtRest(slot);
+  if (!(now > 0) || Math.abs(now - rest) < SAME_FIGURE_PX) {
+    return 0;
+  }
+  const width = figure.getBoundingClientRect().width;
+  return width - (width * rest) / now;
+}
+
 /** UX-068: a name too long for its column shrinks, down to 14 px, then ends in the ellipsis. */
-function fitTitle(title: HTMLElement, base: number): void {
-  const room = title.clientWidth;
+function fitTitle(title: HTMLElement, base: number, slot: number): void {
+  const extra = roomToCome(title, slot);
+  // At rest, the room is the Title line's own; mid-glide, the room it will have once the Card is at rest.
+  const roomOf = (): number =>
+    extra === 0 ? title.clientWidth : Math.round(title.getBoundingClientRect().width + extra);
+  const room = roomOf();
   if (room <= 0) {
     return;
   }
@@ -83,7 +119,7 @@ function fitTitle(title: HTMLElement, base: number): void {
   let size = Math.max(TITLE_MIN, Math.floor(((base * room) / atBase) / TITLE_STEP) * TITLE_STEP);
   size = Math.round(size / TITLE_STEP) * TITLE_STEP;
   setTitleSize(title, size);
-  for (let step = 0; step < TITLE_TRIES && size > TITLE_MIN && title.scrollWidth > title.clientWidth; step += 1) {
+  for (let step = 0; step < TITLE_TRIES && size > TITLE_MIN && title.scrollWidth > roomOf(); step += 1) {
     size = Math.max(TITLE_MIN, Math.round((size - TITLE_STEP) / TITLE_STEP) * TITLE_STEP);
     setTitleSize(title, size);
   }
@@ -95,6 +131,10 @@ interface Controller {
   drawn: { readonly frame: OverviewFrame; readonly keys: readonly string[]; readonly ghosts: ReadonlySet<string> } | null;
   /** The frame the motion last played. */
   played: OverviewFrame | null;
+  /** The words GO CODE REVIEW last showed, which its copy keeps while it sinks (UX-180). */
+  line: string;
+  /** Whether each copy's slots were half ones as it left, by key: it keeps their look while it leaves. */
+  halves: Map<string, boolean>;
   area(model: OverviewModel): number;
 }
 
@@ -118,7 +158,7 @@ function controllerFor(page: PageApi, motion: OverviewMotion): Controller {
     return height - padding - (model.done.count > 0 ? DONE_ROOM : 0);
   }
 
-  const controller: Controller = { drawn: null, played: null, area };
+  const controller: Controller = { drawn: null, played: null, line: "", halves: new Map(), area };
 
   function child(key: string, ghost: boolean): HTMLElement | null {
     const drawn = controller.drawn;
@@ -150,6 +190,9 @@ function controllerFor(page: PageApi, motion: OverviewMotion): Controller {
       }
       return child(key, true);
     },
+    redraw: () => {
+      page.redraw();
+    },
   };
 
   function gate(): MotionGate {
@@ -169,7 +212,7 @@ function controllerFor(page: PageApi, motion: OverviewMotion): Controller {
     }
     const base = drawn.frame.geometry.half ? TITLE_HALF : TITLE_FULL;
     for (const title of section.querySelectorAll<HTMLElement>(".cards > .pc:not(.ghost) .nm > b")) {
-      fitTitle(title, base);
+      fitTitle(title, base, drawn.frame.geometry.slot);
     }
   }
 
@@ -219,36 +262,43 @@ function controllerFor(page: PageApi, motion: OverviewMotion): Controller {
   return controller;
 }
 
+/** A length in px, to a millionth: a length WebKit lays out, a multiple of 1/64 px, stays whole. */
 function px(value: number): string {
-  return `${String(Math.round(value * 1000) / 1000)}px`;
+  return `${String(Math.round(value * 1_000_000) / 1_000_000)}px`;
 }
 
 interface SlotProps {
   readonly item: SlotItem;
   readonly now: number;
   readonly ghost: Ghost | null;
+  /** For a copy: whether the slots it left were half ones. */
+  readonly half: boolean;
   readonly go: (key: DisplayKey) => void;
 }
 
-/** One Card, GO TO KEYBOARD included, or a copy of one that leaves. */
+/** One Card, GO TO KEYBOARD included, or a copy of one that leaves, drawn whole as the item it was. */
 function Slot(props: SlotProps): JSX.Element {
-  const { item, now, ghost, go } = props;
-  const style = ghost === null ? undefined : `position: absolute; left: 0; right: 0; top: ${px(ghost.top)}; height: ${px(ghost.height)}`;
-  const extra = ghost === null ? "" : " ghost";
+  const { item, now, ghost, half, go } = props;
+  // A copy keeps the slots it left: their height, and whether they were half ones, whatever the slots are now.
+  const style =
+    ghost === null
+      ? undefined
+      : `position: absolute; left: 0; right: 0; top: ${px(ghost.top)}; height: ${px(ghost.height)}; --slot: ${px(ghost.height)}`;
+  const extra = ghost === null ? "" : half ? " ghost half" : " ghost";
   if (item.kind === "keyboard") {
     const first = item.first;
     return (
       <div class={`pc is-red kbd ${BREATH_CLASS}${extra}`} style={style} onClick={() => go(first)}>
         <div class="nm">
           <b>{GTK}</b>
-          {ghost === null && <span>{namesOf(item.names)}</span>}
+          <span>{namesOf(item.names)}</span>
         </div>
       </div>
     );
   }
   const { milestone, key } = item;
-  const blurb = ghost === null ? blurbOf(milestone, now) : null;
-  const figure = ghost === null ? figureOf(milestone) : null;
+  const blurb = blurbOf(milestone, now);
+  const figure = figureOf(milestone);
   return (
     <div class={`pc is-${milestone.color}${extra}`} style={style} onClick={() => go(key)}>
       <div class="nm">
@@ -300,6 +350,11 @@ export const Overview: ComponentType<OverviewProps> = (props: OverviewProps) => 
   const geometry = slotGeometry(model, controller.area(model), page.device);
   const frame: OverviewFrame = { model, geometry };
   const ghosts = motion.leaving(controller.played, frame);
+  const halves = new Map<string, boolean>();
+  for (const ghost of ghosts) {
+    halves.set(ghost.key, controller.halves.get(ghost.key) ?? controller.played?.geometry.half ?? geometry.half);
+  }
+  controller.halves = halves;
   const slots = withGhosts(model.items, ghosts, controller.played);
   const keys = slots.map((slot) => (slot.ghost === null ? slot.item.key : slot.ghost.key));
   controller.drawn = {
@@ -314,12 +369,22 @@ export const Overview: ComponentType<OverviewProps> = (props: OverviewProps) => 
   const empty = emptyWords(model.empty);
   const doneGhost = ghosts.find((ghost) => ghost.item === "donebar");
   const first = model.done.first;
+  if (first !== null) {
+    controller.line = doneLine(model.done.count);
+  }
   return (
     <div class="ov">
       {slots.length > 0 && (
         <div class={geometry.half ? "cards half" : "cards"} style={geometryStyle(geometry)}>
           {slots.map((slot, index) => (
-            <Slot key={keys[index]} item={slot.item} now={now} ghost={slot.ghost} go={go} />
+            <Slot
+              key={keys[index]}
+              item={slot.item}
+              now={now}
+              ghost={slot.ghost}
+              half={slot.ghost !== null && halves.get(slot.ghost.key) === true}
+              go={go}
+            />
           ))}
         </div>
       )}
@@ -329,7 +394,11 @@ export const Overview: ComponentType<OverviewProps> = (props: OverviewProps) => 
           key="donebar-ghost"
           class="donebar ghost"
           style={`position: absolute; left: 0; right: 0; top: ${px(doneGhost.top)}; height: ${px(doneGhost.height)}`}
-        />
+        >
+          <button type="button" class="doneline">
+            {controller.line}
+          </button>
+        </div>
       )}
       {first !== null && (
         <div key="donebar" class="donebar">
