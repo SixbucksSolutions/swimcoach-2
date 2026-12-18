@@ -30,13 +30,9 @@ export interface SlotGeometry {
   top(index: number): number;
 }
 
-export function overviewModel(_body: StateBody): OverviewModel {
-  return { items: [], done: { count: 0, first: null }, empty: "none" };
-}
+export { overviewModel } from "./model.ts";
 /** `area` is the Card display area's height in px, less the GO CODE REVIEW line's room when there is one. */
-export function slotGeometry(_model: OverviewModel, _area: number, _device: Device): SlotGeometry {
-  return { half: false, slot: 0, top: () => 0 };
-}
+export { slotGeometry } from "./model.ts";
 
 export interface OverviewProps {
   readonly page: PageApi;
@@ -45,4 +41,4 @@ export interface OverviewProps {
 }
 
 /** The children of the overview's section.page. */
-export const Overview: ComponentType<OverviewProps> = () => null;
+export { Overview } from "./overview.tsx";
