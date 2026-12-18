@@ -1,4 +1,5 @@
-// page/kit/words.ts — face. The words more than one part writes. Pure, so Node tests it as it is.
+// page/kit/words.ts — face of `frame`'s kit (docs/design.md 2.10). The words more than one part writes. Pure, so Node
+// tests it as it is.
 import type { Milestone, Reason, TrendBin } from "../../shared/contract.ts";
 
 const SECONDS_PER_MINUTE = 60;

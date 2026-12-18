@@ -1,4 +1,5 @@
-// server/access/api.ts — face.
+// server/access/api.ts — face of `access`, the sign-in check (docs/design.md 2.4). Checks a request's Cloudflare
+// Access token and names its caller, or says why it failed.
 
 import { createCheck } from "./check.ts";
 

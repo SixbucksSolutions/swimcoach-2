@@ -1,4 +1,5 @@
-// server/store/api.ts — face.
+// server/store/api.ts — face of `store`, the board's storage (docs/design.md 2.5). The little of SQLite it needs, and
+// the store, whose report and stop each say what they did.
 import type { Report, SampleResult, StopRequest } from "../../shared/contract.ts";
 import type { TrackedMilestone } from "../records.ts";
 

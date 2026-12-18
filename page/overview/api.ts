@@ -1,4 +1,5 @@
-// page/overview/api.ts — face. Built by T03-S03; installed once by T06-S04.
+// page/overview/api.ts — face of `overview` (docs/design.md 2.11). The overview's model and slots, and the part the
+// frame installs once, which draws the overview at rest and asks the motion for the rest.
 import type { ComponentType } from "preact";
 import type { Milestone, StateBody } from "../../shared/contract.ts";
 import type { Device, DisplayKey, PageApi } from "../frame/api.ts";

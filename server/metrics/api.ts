@@ -1,4 +1,5 @@
-// server/metrics/api.ts — face.
+// server/metrics/api.ts — face of `metrics`, the math and the verdicts (docs/design.md 2.3). The thresholds, and the
+// whole state body at a time.
 import type { Metrics, StateBody, Thresholds } from "../../shared/contract.ts";
 import type { TrackedMilestone } from "../records.ts";
 import { metricsOf } from "./math.ts";

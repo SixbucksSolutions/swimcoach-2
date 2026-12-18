@@ -1,4 +1,5 @@
-// page/motion/api.ts — face. Built by T04-S01.
+// page/motion/api.ts — face of `motion` (docs/design.md 2.15). The overview's arrivals, exits and glides, and the
+// glide around the warning line.
 import type { OverviewModel, SlotGeometry, SlotItem } from "../overview/api.ts";
 
 /** One drawing of the overview at rest. */

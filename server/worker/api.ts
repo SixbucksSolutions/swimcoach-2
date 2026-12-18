@@ -1,4 +1,5 @@
-// server/worker/api.ts — face. DurableObjectNamespace and Fetcher are the Workers types' globals in server/.
+// server/worker/api.ts — face of `api`, the Worker (docs/design.md 2.6). DurableObjectNamespace and Fetcher are the
+// Workers types' globals in server/.
 import type { Report, StateBody, StopRequest } from "../../shared/contract.ts";
 import type { AccessCheck } from "../access/api.ts";
 import type { ReportOutcome, StopOutcome } from "../store/api.ts";

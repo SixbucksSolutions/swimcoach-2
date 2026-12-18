@@ -13,7 +13,8 @@ do not, such as a module, a file or a type, that is how 2.0 is built, never some
 ## 1. How to read this
 
 - **[Section 2](#2-the-parts) is the parts:** what each one knows, what it MUST NOT know, which card builds it, and its
-  interface, frozen as TypeScript. Turn 2's cards build parts alone and at once, so they meet only at these interfaces.
+  interface: a shared file, frozen here as TypeScript, or a pointer to its face. Turn 2's cards built parts alone and at
+  once, so they met only at these interfaces.
 - **[Section 3](#3-one-home-for-every-rule) is one home for every rule** that more than one part touches.
 - **[Section 4](#4-the-repository-the-build-and-the-tests) is the repository's layout, the build and the tests.**
 - **[Section 5](#5-where-21s-push-would-go) is where 2.1's push would go**, and nothing of it is built.
@@ -21,26 +22,28 @@ do not, such as a module, a file or a type, that is how 2.0 is built, never some
   `node tools/design-map/check.ts` checks that map against the contract and the ledger.
 
 **The words used here.** A *part* is a folder of code with one owner card and one interface. A *frozen* block is
-TypeScript this document fixes; [Frozen interfaces](#frozen-interfaces) says how a card copies it. *The page* is what
+TypeScript this document fixes, and a *face* is the file of a part that other parts import; [The
+interfaces](#the-interfaces) says how each is kept. *The page* is what
 `GET /` serves; *the server* is the Worker and its Durable Object; *the command* is `swimcoach`. Screen parts have the
 names of `docs/concept.md` section 2.
 
-### Frozen interfaces
+### The interfaces
 
-Every block of TypeScript in section 2 is frozen. Its first line names its file and says which of two kinds it is.
+A part meets the others only at its interfaces, which are of two kinds.
 
-- **A shared file** (`shared/contract.ts`, `shared/config.ts`, `server/records.ts`, `page/frame/api.ts`) is the whole
-  file. It MUST be copied byte for byte by whichever card first needs it, and nothing is added to it. Two cards that
-  add the same file with the same bytes merge without a conflict, so turn 2's cards need not wait for one another.
-- **A face** (every other block) is the only file of a part that another part MAY import. Its types, interfaces
-  and constants MUST be copied as they are. Each `declare` line is a signature: the part MUST export that name from its
-  face with exactly that type, and writes the body where it likes in its own folder. Only the part's own card writes
-  its face, except that T02-S06 writes a stub of each later page part's face (section 2.1).
+- **A shared file** (`shared/contract.ts`, `shared/config.ts`, `server/records.ts`, `page/frame/api.ts`) is written
+  whole in section 2, as a frozen block of TypeScript whose first line names its file. The file MUST be that block byte
+  for byte, and nothing is added to it. Two cards that add the same file with the same bytes merge without a conflict,
+  so turn 2's cards did not wait for one another.
+- **A face** is the only file of a part that another part MAY import: the part's `api.ts`, or the file section 2
+  names. It is written once, in that file, and section 2 points at it. Its first line names the part and the section
+  of this document that describes it, and every name it exports is part of the face. The part writes the bodies where
+  it likes in its own folder.
 - **One other file of a part MAY be imported:** `store`'s `server/store/sql-durable.ts`, the adapter over a Durable
   Object's SQLite, by `api`'s `Board` object alone (sections 2.5 and 2.6).
-- **A card MUST NOT change a frozen block.** A card that finds one wrong stops and tells the architect, who changes
-  this document first; every card that copied the block then copies it again.
-- **Everything not frozen is the owner card's choice**, within the rules of this document and the contract.
+- **A card MUST NOT change a frozen block or a face without the architect's word first.** A card that finds one wrong
+  stops and tells the architect. A frozen block changes in this document first, and its file then copies it again.
+- **Everything else is the owner card's choice**, within the rules of this document and the contract.
 
 ## 2. The parts
 
@@ -278,47 +281,9 @@ export function needsMeSentence(needsTerry: number): string | null {
 }
 ```
 
-```ts
-// shared/report-rules.ts — face. The report's and the stop's rules (api.md 4.1, 5).
-import type { Problem, Report, StopRequest } from "./contract.ts";
+**A face of `rules`: [`shared/report-rules.ts`](../shared/report-rules.ts).**
 
-export type Checked<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly problems: readonly Problem[] };
-
-/** Every rule of api.md 4.1 and report.schema.json, over a parsed JSON value. One Problem per violation found. */
-export declare function checkReport(body: unknown): Checked<Report>;
-
-/** The stopRequest rules of report.schema.json, over a parsed JSON value. */
-export declare function checkStop(body: unknown): Checked<StopRequest>;
-
-/** The limits of api.md 4.1: the longest names in code points, the most hours, the most cards in a lane. */
-export declare const LIMITS: {
-  readonly project: 64;
-  readonly milestone: 32;
-  readonly needs_me: 200;
-  readonly hours: 168;
-  readonly lane: 999;
-};
-```
-
-```ts
-// shared/lanes.ts — face. Which lanes count as finished, and a milestone's totals, worked out from LANE_KEYS alone
-// (api.md 4.4 step 5, 6.2). The store, the metrics, the command and the carry-over all use these.
-import type { LaneKey, Lanes } from "./contract.ts";
-
-/** The lanes whose cards are finished: Ready For Review and Completed. */
-export declare const FINISHED_LANES: readonly LaneKey[];
-
-/** The cards in the finished lanes. */
-export declare function finishedOf(lanes: Lanes): number;
-
-/** The cards in every lane. */
-export declare function totalOf(lanes: Lanes): number;
-
-/** A Lanes with its keys in LANE_KEYS's order, each count from `count`. */
-export declare function lanesFrom(count: (key: LaneKey) => number): Lanes;
-```
+**A face of `rules`: [`shared/lanes.ts`](../shared/lanes.ts).**
 
 - **The lanes are named once, in `LANE_KEYS`** (localswim #0145). Code that goes over the lanes MUST go over
   `LANE_KEYS`, and code that counts finished cards or every card MUST call `finishedOf` or `totalOf`, never add lanes
@@ -326,38 +291,9 @@ export declare function lanesFrom(count: (key: LaneKey) => number): Lanes;
   person reads, which `command` keeps in a table typed by `LaneKey`, so a new lane fails to compile until it has them.
 - **The limits are numbers once, in `LIMITS`.** The rules' messages and the command's help write them from it.
 
-```ts
-// shared/json.ts — face. Reading JSON that comes from outside: its bytes as text, and its objects, for the rules, the
-// config file, the command and the carry-over.
+**A face of `rules`: [`shared/json.ts`](../shared/json.ts).**
 
-/** TextDecoder is a global of Node, the Workers runtime and the browser, but not of the language. */
-const web = globalThis as unknown as {
-  readonly TextDecoder: new (
-    label: "utf-8",
-    options: { readonly fatal: true },
-  ) => { decode(bytes: Uint8Array): string };
-};
-
-/** A JSON object: not null, not an array. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * The text of UTF-8 bytes, with up to two leading byte order marks dropped, as 1.0 drops them: the decoder drops one,
- * and one more is dropped here. A third stays. Throws a TypeError when the bytes are not valid UTF-8.
- */
-export function decodeUtf8(bytes: Uint8Array): string {
-  return new web.TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/u, "");
-}
-```
-
-```ts
-// shared/cli.ts — face. What the command's one request (cli.md 6) and the carry-over's requests share.
-
-/** How long one request waits for its answer before it gives up (cli.md 6). */
-export const TIMEOUT_MS = 15_000;
-```
+**A face of `rules`: [`shared/cli.ts`](../shared/cli.ts).**
 
 ```ts
 // shared/config.ts — shared file. Reading the config file of cli.md 5, for the command and the carry-over.
@@ -520,26 +456,7 @@ export interface TrackedMilestone {
 }
 ```
 
-```ts
-// server/metrics/api.ts — face.
-import type { Metrics, StateBody, Thresholds } from "../../shared/contract.ts";
-import type { TrackedMilestone } from "../records.ts";
-
-export const THRESHOLDS: Thresholds = {
-  stale_minutes: 25,
-  stall_minutes: 45,
-  trend_minutes: 60,
-  min_history_minutes: 45,
-  min_block_used: 0.15,
-  min_stories_for_rtr: 3,
-};
-
-/** api.md 6.3 for one milestone. */
-export declare function computeMetrics(tracked: TrackedMilestone, thresholds: Thresholds): Metrics;
-
-/** The whole GET state body at `now` (api.md 6), milestones in the order of api.md 6.9. */
-export declare function buildState(board: readonly TrackedMilestone[], now: number): StateBody;
-```
+**Its face is [`server/metrics/api.ts`](../server/metrics/api.ts).**
 
 - **The golden fixtures are replayed in the part's own tests**, by a small helper there that turns a fixture's
   samples into `SampleRecord`s with `api.md` 4.4's rules for "none" and for hours that go down. The helper is test
@@ -558,32 +475,7 @@ it failed: the reason is for tests and logs, and the answer is always the same `
 library 1.0 also uses (vision section 3: third-party parts are not 1.0's code), and MUST NOT verify a signature by
 code of its own.
 
-```ts
-// server/access/api.ts — face.
-
-/** The Worker's settings, as the deployment gives them. Either MAY be missing or malformed: then every check fails. */
-export interface AccessSettings {
-  readonly teamDomain: string | undefined;
-  readonly aud: string | undefined;
-}
-
-/** Fetches the team's published keys. The Worker passes the global fetch; tests pass their own. */
-export type KeyFetch = (url: string) => Promise<Response>;
-
-export type AccessResult =
-  | { readonly ok: true; readonly caller: string }
-  | { readonly ok: false; readonly why: string };
-
-export interface AccessCheck {
-  /**
-   * Checks the request's Cf-Access-Jwt-Assertion at `nowSeconds`, which is always the real clock, never the test clock.
-   */
-  check(headers: Headers, nowSeconds: number): Promise<AccessResult>;
-}
-
-/** One per isolate: it keeps the fetched keys between requests, and fetches again for a key it does not hold. */
-export declare function createAccessCheck(settings: AccessSettings, fetchKeys: KeyFetch): AccessCheck;
-```
+**Its face is [`server/access/api.ts`](../server/access/api.ts).**
 
 ### 2.5 `store`: the board's storage
 
@@ -594,49 +486,7 @@ duplicate, none), the atomic step, stop, and the 14-day clean-up. Its own tables
 **MUST NOT know:** HTTP, Access, the test clock header (it is given `at`), the math past `api.md` 4.4's own
 conditions, the page. It MUST NOT store a computed value of `api.md` 6 (work and clock are not stored, 4.4 step 5).
 
-```ts
-// server/store/api.ts — face.
-import type { Report, SampleResult, StopRequest } from "../../shared/contract.ts";
-import type { TrackedMilestone } from "../records.ts";
-
-export type SqlValue = string | number | null;
-export type SqlRow = { readonly [column: string]: SqlValue };
-
-/** The little of SQLite the store needs. The Durable Object's storage and node:sqlite each get an adapter. */
-export interface Sql {
-  exec(query: string, ...bindings: SqlValue[]): SqlRow[];
-  /** Runs `body` as one transaction: all of it or none of it. */
-  transaction<T>(body: () => T): T;
-}
-
-export type ReportOutcome =
-  | {
-      readonly kind: "stored";
-      readonly project: string;
-      readonly milestone: string;
-      readonly received_at: number;
-      readonly added: boolean;
-      readonly sample: SampleResult;
-    }
-  | { readonly kind: "clock_went_backward" };
-
-export type StopOutcome =
-  | { readonly kind: "stopped"; readonly project: string; readonly milestone: string }
-  | { readonly kind: "not_tracked" };
-
-export declare class BoardStore {
-  /** Makes the tables when they are missing. */
-  constructor(sql: Sql);
-  /** api.md 4.4 at time `at`, as one atomic step; or nothing at all when `at` is before the milestone's updated_at. */
-  report(report: Report, at: number): ReportOutcome;
-  /** api.md 5, as one atomic step. */
-  stop(request: StopRequest): StopOutcome;
-  /** Every tracked milestone with all its samples, in no particular order. */
-  read(): TrackedMilestone[];
-  /** Deletes the samples received more than 14 days before `now` (api.md 10). Returns how many. */
-  prune(now: number): number;
-}
-```
+**Its face is [`server/store/api.ts`](../server/store/api.ts).**
 
 - **`store` and `metrics` share only `server/records.ts`,** which holds types alone. No code of one runs the other.
 - **The adapters:** `server/store/sql-durable.ts` wraps a Durable Object's `ctx.storage.sql` and
@@ -683,50 +533,7 @@ Durable Object and its one object. How the parts join.
 **MUST NOT know:** a formula, a verdict, a name rule, SQL, how a token is verified. It MUST NOT recompute anything
 `metrics` returns, and MUST NOT check a body by any rule but `checkReport` and `checkStop`.
 
-```ts
-// server/worker/api.ts — face. DurableObjectNamespace and Fetcher are the Workers types' globals in server/.
-import type { Report, StateBody, StopRequest } from "../../shared/contract.ts";
-import type { AccessCheck } from "../access/api.ts";
-import type { ReportOutcome, StopOutcome } from "../store/api.ts";
-
-/** The Worker's bindings and settings. The production configuration MUST NOT define SWIMCOACH_TEST_CLOCK. */
-export interface Env {
-  readonly BOARD: DurableObjectNamespace;
-  readonly ASSETS: Fetcher;
-  readonly ACCESS_TEAM_DOMAIN?: string;
-  readonly ACCESS_AUD?: string;
-  readonly SWIMCOACH_TEST_CLOCK?: string;
-}
-
-/**
- * The one object of the Board class that 2.0 uses: a name of 2.0's own, so it starts empty and 1.0's stays as it was
- * (plan section 4).
- */
-export const BOARD_OBJECT = "swimcoach-2.0-board";
-
-/** What the request pipeline asks of the board. The Durable Object's methods, and a fake in tests. */
-export interface BoardPort {
-  report(report: Report, at: number): Promise<ReportOutcome>;
-  stop(request: StopRequest): Promise<StopOutcome>;
-  state(now: number): Promise<StateBody>;
-}
-
-export interface Deps {
-  readonly access: AccessCheck;
-  readonly board: BoardPort;
-  /** Answers a GET of a page file from the built page. */
-  readonly assets: (request: Request) => Promise<Response>;
-  /** True only when SWIMCOACH_TEST_CLOCK is exactly TEST_CLOCK_ON of shared/contract.ts. */
-  readonly testClock: boolean;
-  /** The real clock, in epoch seconds. */
-  readonly now: () => number;
-}
-
-/**
- * Every request, in the order of api.md 4.2. Never throws: anything unexpected is 500 internal, with nothing changed.
- */
-export declare function handle(request: Request, deps: Deps): Promise<Response>;
-```
+**Its face is [`server/worker/api.ts`](../server/worker/api.ts).**
 
 - **`server/worker/index.ts` is the entry:** its `fetch` builds `Deps` once per isolate from `Env` and calls
   `handle`, and it exports the `Board` class. `Board` extends `DurableObject`, makes a `BoardStore` over its SQLite,
@@ -760,25 +567,7 @@ problem is named by flag or by pointer, and that the secret is never printed. `b
 help text of its own (`cli.md` 1), and MUST NOT check a report by any rule but `checkReport`, so that it refuses exactly
 what the server refuses.
 
-```ts
-// command/api.ts — face.
-
-/** Everything the command touches outside itself, so that tests can stand in for each. */
-export interface CommandIo {
-  readonly argv: readonly string[];
-  readonly platform: NodeJS.Platform;
-  /** HOME and USERPROFILE, read for the default config path and nothing else. */
-  readonly home: { readonly HOME: string | undefined; readonly USERPROFILE: string | undefined };
-  readonly stdout: (text: string) => void;
-  readonly stderr: (text: string) => void;
-  readonly readFile: (path: string) => Promise<Uint8Array>;
-  readonly readStdin: () => Promise<Uint8Array>;
-  readonly fetch: typeof fetch;
-}
-
-/** Runs one command line and resolves with its exit code (cli.md 4). Never rejects. */
-export declare function runCommand(io: CommandIo): Promise<number>;
-```
+**Its face is [`command/api.ts`](../command/api.ts).**
 
 - **`command/main.ts`** builds the real `CommandIo` and exits with `runCommand`'s code. `bin/swimcoach` (a POSIX shell
   script) and `bin/swimcoach.cmd` run `node <the repository>/command/main.ts` with every argument, found from their
@@ -802,28 +591,7 @@ repository's `wrangler.jsonc` at its top level:
 node tools/local-service/run.ts [--test-clock] [-- <command> [arguments]]
 ```
 
-```ts
-// tools/local-service/api.ts — face. What run.ts is made of, so that tests start a Worker of their own.
-
-export interface LocalOptions {
-  /** The Wrangler config of the Worker to start, at its top level. run.ts gives the repository's wrangler.jsonc. */
-  readonly wranglerConfig: string;
-  /** Sets SWIMCOACH_TEST_CLOCK to TEST_CLOCK_ON of shared/contract.ts. Without it the Worker has no such setting. */
-  readonly testClock: boolean;
-}
-
-export interface LocalService {
-  /** The address the clients use: the stand-in for Access, on 127.0.0.1. */
-  readonly url: string;
-  /** A config file in cli.md 5's shape, with url and the stand-in's service token. */
-  readonly config: string;
-  /** Stops the Worker and the stand-in, and removes the config file. */
-  close(): Promise<void>;
-}
-
-/** Resolves once the service answers. Creates the config's assets folder, empty, when it is absent. */
-export declare function startLocalService(options: LocalOptions): Promise<LocalService>;
-```
+**Its face is [`tools/local-service/api.ts`](../tools/local-service/api.ts).**
 
 - **With a command,** `run.ts` adds `--config <file>` at the command's end, runs it, stops the service and exits with
   the command's status. **Without one,** it prints `Ready. Config file: <path>` once the service answers, and runs
@@ -952,42 +720,8 @@ export interface PageApi {
 export const BREATH_CLASS = "breath";
 ```
 
-```ts
-// page/kit/words.ts — face. The words more than one part writes. Pure, so Node tests it as it is.
-import type { Milestone, Reason, TrendBin } from "../../shared/contract.ts";
-
-/** Every time on the page: "3:07pm", "12:00am" (UX-194). */
-export declare function fmtTime(epochSeconds: number): string;
-/** "7m", "1h 05m": rounded once to the nearest minute, never below "1m" (UX-261). */
-export declare function fmtDuration(seconds: number): string;
-/** Plain minutes, "75m", for the look-back and the too-early gate (UX-261's exception). */
-export declare function fmtMinutes(minutes: number): string;
-/** Used hours: up to two decimals, trailing zeros dropped (UX-259). */
-export declare function fmtHours(hours: number): string;
-/** A cap: as fmtHours, but whole hours keep ".0", and never "0.00" (UX-282). */
-export declare function fmtCap(hours: number): string;
-/** "Sharp up", "Up", "Flat", "Down", "Sharp down" (UX-260). */
-export declare function binWords(bin: TrendBin): string;
-/** A milestone's title: the project, a space, the milestone (UX-031, api.md 6.2). */
-export declare function titleOf(milestone: Pick<Milestone, "project" | "milestone">): string;
-/**
- * The words for a reason but needs_terry, which a Card and a project's hero both write (api.md 6.6; UX-273 for the
- * budgets). `asOf` is the time a silent agent's age counts to; the caller chooses it.
- */
-export declare function reasonWords(reason: Exclude<Reason, "needs_terry">, milestone: Milestone, asOf: number): string;
-```
-
-```ts
-// page/kit/hand.tsx — face. The clock hand that a Card and a project's hero both draw.
-import type { VNode } from "preact";
-import type { TrendBin } from "../../shared/contract.ts";
-
-/**
- * svg.hand with its aria-label, drawn pointing at its hour (UX-057 to UX-062). Placing it by the last digit is the
- * caller's.
- */
-export declare function Hand(props: { readonly bin: TrendBin }): VNode;
-```
+**The kit's faces are [`page/kit/words.ts`](../page/kit/words.ts), the words, and
+[`page/kit/hand.tsx`](../page/kit/hand.tsx), the clock hand.**
 
 ### 2.11 The page: `overview`
 
@@ -1011,71 +745,7 @@ health box, the poll, sound.
 - **GO TO KEYBOARD is first in that array**, so that Preact never moves it, which would restart its breath in WebKit
   (rule 2). The overview's own browser cases MUST keep checking that a reorder leaves it in place.
 
-```ts
-// page/overview/api.ts — face. Built by T03-S03; installed once by T06-S04.
-import type { ComponentType } from "preact";
-import type { Milestone, StateBody } from "../../shared/contract.ts";
-import type { Device, DisplayKey, PageApi } from "../frame/api.ts";
-import type { OverviewMotion } from "../motion/api.ts";
-
-export type SlotItem =
-  | {
-      readonly kind: "keyboard";
-      readonly key: "*keyboard*";
-      readonly names: readonly string[];
-      readonly first: DisplayKey;
-    }
-  | { readonly kind: "card"; readonly key: DisplayKey; readonly milestone: Milestone };
-
-export interface OverviewModel {
-  /** GO TO KEYBOARD first while any milestone is red, then the Cards in the server's order. */
-  readonly items: readonly SlotItem[];
-  /** The done milestones: how many, and the first in the server's order. */
-  readonly done: { readonly count: number; readonly first: DisplayKey | null };
-  /** "no_reports": nothing tracked. "nothing_running": every milestone done. */
-  readonly empty: "none" | "no_reports" | "nothing_running";
-}
-
-export interface SlotGeometry {
-  readonly half: boolean;
-  /** One slot's height in px: the value of --slot. */
-  readonly slot: number;
-  /** The top of slot `index` in px from the top of .cards. */
-  top(index: number): number;
-}
-
-export declare function overviewModel(body: StateBody): OverviewModel;
-/** `area` is the Card display area's height in px, less the GO CODE REVIEW line's room when there is one. */
-export declare function slotGeometry(model: OverviewModel, area: number, device: Device): SlotGeometry;
-
-export interface OverviewProps {
-  readonly page: PageApi;
-  readonly body: StateBody;
-  readonly motion: OverviewMotion;
-}
-
-/** The frame's elements the overview reads and hands the motion (contract/page-hooks.md, "Elements that stay"). */
-export interface OverviewStrip {
-  /** #pages, the strip of displays. Its first section.page is the overview's. */
-  readonly pages: HTMLElement;
-  /** #warn, the warning line. */
-  readonly warn: HTMLElement;
-}
-
-export interface OverviewPart {
-  /**
-   * The children of the overview's section.page. It draws its props' body with the page and the motion it was
-   * installed with.
-   */
-  readonly Overview: ComponentType<OverviewProps>;
-}
-
-/**
- * Called once, before the first poll. Registers one page.onDraw and one page.onWarn, and watches the size of #pages
- * and the typeface's loading, for the life of the page.
- */
-export declare function installOverview(page: PageApi, motion: OverviewMotion, strip: OverviewStrip): OverviewPart;
-```
+**Its face is [`page/overview/api.ts`](../page/overview/api.ts).**
 
 ### 2.12 The page: `project`
 
@@ -1086,21 +756,7 @@ display, a red display's colors.
 
 **MUST NOT know:** the strip, the dots, the departed notice, motion, the poll.
 
-```ts
-// page/project/api.ts — face. A stub by T02-S06; built by T03-S04.
-import type { ComponentType } from "preact";
-import type { Milestone, Thresholds } from "../../shared/contract.ts";
-import type { PageApi } from "../frame/api.ts";
-
-export interface ProjectProps {
-  readonly page: PageApi;
-  readonly milestone: Milestone;
-  readonly thresholds: Thresholds;
-}
-
-/** The children of a project's section.page, from .back to .foot. */
-export declare const ProjectDisplay: ComponentType<ProjectProps>;
-```
+**Its face is [`page/project/api.ts`](../page/project/api.ts).**
 
 ### 2.13 The page: `alerts`
 
@@ -1110,19 +766,7 @@ chime's two tones on the stand-in audio context, `navigator.vibrate`, `statechan
 
 **MUST NOT know:** how the page polls, how a display is drawn, where the overview is but by `page.go(OVERVIEW)`.
 
-```ts
-// page/alerts/api.ts — face. A stub by T02-S06; built by T03-S05.
-import type { ComponentType } from "preact";
-import type { PageApi } from "../frame/api.ts";
-
-export interface Alerts {
-  /** #snd, which the frame draws as the Status line's third part. */
-  readonly Bell: ComponentType<Record<string, never>>;
-}
-
-/** Called once, before the first poll. Listens to page.onGoodPoll and page.onGesture; sets document.title. */
-export declare function installAlerts(page: PageApi): Alerts;
-```
+**Its face is [`page/alerts/api.ts`](../page/alerts/api.ts).**
 
 ### 2.14 The page: `awake`
 
@@ -1131,13 +775,7 @@ the lock taken again on a return to view, `navigator.wakeLock` read at the time 
 
 **MUST NOT know:** anything drawn.
 
-```ts
-// page/awake/api.ts — face. A stub by T02-S06; built by T03-S06.
-import type { PageApi } from "../frame/api.ts";
-
-/** Called once at start. Listens to page.onGesture and page.onVisible. */
-export declare function installAwake(page: PageApi): void;
-```
+**Its face is [`page/awake/api.ts`](../page/awake/api.ts).**
 
 ### 2.15 The page: `motion`
 
@@ -1148,64 +786,7 @@ around the warning line, and when nothing moves.
 
 **MUST NOT know:** what a Card shows, the poll, the health box's states, sound.
 
-```ts
-// page/motion/api.ts — face. Built by T04-S01.
-import type { OverviewModel, SlotGeometry, SlotItem } from "../overview/api.ts";
-
-/** One drawing of the overview at rest. */
-export interface OverviewFrame {
-  readonly model: OverviewModel;
-  readonly geometry: SlotGeometry;
-}
-
-/** A copy of something that leaves, which the overview draws with the class "ghost" until play() is done with it. */
-export interface Ghost {
-  readonly key: string;
-  readonly item: SlotItem | "donebar";
-  readonly top: number;
-  readonly height: number;
-}
-
-export interface OverviewDom {
-  readonly pages: HTMLElement;
-  readonly warn: HTMLElement;
-  /** The overview's section.page: the display that scrolls its cards. */
-  readonly section: HTMLElement | null;
-  readonly cards: HTMLElement | null;
-  readonly doneBar: HTMLElement | null;
-  card(key: string): HTMLElement | null;
-  /** The Title line of the Card `key` at rest, whose size glides with its slot's. */
-  title(key: string): HTMLElement | null;
-  ghost(key: string): HTMLElement | null;
-  /**
-   * Draws the overview again from the last good body, as PageApi.redraw() does: how play() takes out a ghost once its
-   * exit has ended, or at once when nothing may move.
-   */
-  redraw(): void;
-}
-
-/** Why nothing may move now (UX-190, UX-235, UX-251). Read at the time of the call. */
-export interface MotionGate {
-  readonly firstRender: boolean;
-  readonly reduced: boolean;
-  readonly hidden: boolean;
-  readonly onOverview: boolean;
-}
-
-export interface OverviewMotion {
-  /** As the overview draws `next`: the copies of what leaves, each drawn in the items' keyed array at its old place. */
-  leaving(prev: OverviewFrame | null, next: OverviewFrame): readonly Ghost[];
-  /** In the overview's onDraw `before`: reads where everything is, before the render() that draws the next frame. */
-  measure(dom: OverviewDom): void;
-  /** In the overview's onDraw `after`, in the same task: starts every move from the places measured, or none. */
-  play(prev: OverviewFrame | null, next: OverviewFrame, dom: OverviewDom, gate: MotionGate): void;
-  /** In the overview's onWarn, in the task that wrote the warning line's text: starts the glide around it, or none. */
-  warn(before: number, after: number, dom: OverviewDom, gate: MotionGate): void;
-}
-
-/** The overview's motion. */
-export declare function createOverviewMotion(): OverviewMotion;
-```
+**Its face is [`page/motion/api.ts`](../page/motion/api.ts).**
 
 - **A move is `element.animate()` from the old place to the new one**, started in the task of the `render()` that drew
   the new place, as T01-S03 measured it. A ghost is taken out by drawing again without it: its exit's `finish` calls
@@ -1226,31 +807,7 @@ strip and its dots are drawn.
   `section.page`, and the class `gone` and the label `Off the board` on its dot. The frame tests them with a fake
   `Departures`. `departed` draws only the `Notice`, and T04-S02 edits no file of the frame's.
 
-```ts
-// page/departed/api.ts — face. A stub by T02-S06; built by T04-S02.
-import type { ComponentType } from "preact";
-import type { Milestone, StateBody } from "../../shared/contract.ts";
-import type { DisplayKey, PageApi } from "../frame/api.ts";
-
-/** One display of the strip. The overview has no milestone. A departed display keeps its last one. */
-export interface DisplayEntry {
-  readonly key: DisplayKey;
-  readonly milestone: Milestone | null;
-  readonly departed: boolean;
-}
-
-export interface Departures {
-  /**
-   * The strip after a good poll or a redraw: the overview, the body's milestones, and each departed display still kept.
-   */
-  next(prev: readonly DisplayEntry[], body: StateBody, viewing: DisplayKey): readonly DisplayEntry[];
-  /** The .gone-note on a departed display, above its .back. */
-  readonly Notice: ComponentType<{ readonly entry: DisplayEntry }>;
-}
-
-/** Keeps the display in view whose milestone leaves the board, counts it down from 5, and takes the viewer back. */
-export declare function installDepartures(page: PageApi): Departures;
-```
+**Its face is [`page/departed/api.ts`](../page/departed/api.ts).**
 
 ### 2.17 How the page is put together
 
@@ -1391,7 +948,7 @@ dist/                   built, never committed
 ```
 
 - **Tests sit beside their code**, as `<name>.test.ts`, so a part and its tests move together.
-- **A part's faces and the shared files are all another part MAY import from it** (section 1, "Frozen interfaces").
+- **A part's faces and the shared files are all another part MAY import from it** (section 1, "The interfaces").
   A part MUST NOT import another part's other files.
 
 ### 4.2 The toolchain files

@@ -1,4 +1,5 @@
-// page/departed/api.ts — face. A stub by T02-S06; built by T04-S02.
+// page/departed/api.ts — face of `departed` (docs/design.md 2.16). A display whose milestone left the board: the
+// notice, the countdown and the way back.
 import type { ComponentType } from "preact";
 import type { Milestone, StateBody } from "../../shared/contract.ts";
 import type { DisplayKey, PageApi } from "../frame/api.ts";
