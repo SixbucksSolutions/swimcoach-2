@@ -115,15 +115,36 @@ section.page > .back {
   display: block;
 }
 
-/* The hand is 0.8em square, centered on the last digit and moved 0.9em the way it points (page/kit/hand.tsx), as on
-   a Card: straight up or down it clears the digit's box by nothing, and straight right its inked tip (21 of its 24
-   units) is 1.2em from the digit's center, 0.883em past its right edge: the hero's reach. */
+/* The hand is 0.8em square, centered on the way it points from the last digit: straight up or down it clears the
+   digit's box by nothing, and straight right by 0.083em, inside the hero's reach. */
 .back ~ * .big svg.hand {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  top: calc(50% - 0.4em);
+  left: calc(50% - 0.4em);
   width: 0.8em;
   height: 0.8em;
+}
+
+.back ~ * .big.at-sharp_up svg.hand {
+  top: calc(-0.8em);
+}
+
+.back ~ * .big.at-up svg.hand {
+  top: calc(50% - 0.4em - 0.7071 * (50% + 0.4em));
+  left: calc(50% - 0.4em + 0.7071 * (50% + 0.483em));
+}
+
+.back ~ * .big.at-flat svg.hand {
+  left: calc(100% + 0.083em);
+}
+
+.back ~ * .big.at-down svg.hand {
+  top: calc(50% - 0.4em + 0.7071 * (50% + 0.4em));
+  left: calc(50% - 0.4em + 0.7071 * (50% + 0.483em));
+}
+
+.back ~ * .big.at-sharp_down svg.hand {
+  top: 100%;
 }
 
 .back ~ .hero .lab {

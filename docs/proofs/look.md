@@ -5,14 +5,25 @@ RFC 2119 keywords; the capitals are load-bearing.
 > **Written 2026-12-18 by the T05-S02 dev lead (localswim #0139).** Every reference state, on both devices, rendered
 > by 2.0's page and compared pixel by pixel with 1.0's renders in [`design/v1-reference/`](../../design/v1-reference/).
 > Every difference's cause was found in 2.0's code. Those whose fix is look-only and small are fixed by #0139's pull
-> request; the rest are explained below, with their size, for turn 6's fix cards.
+> request; the rest are explained below, with their size, for turn 6's fix cards. **The clock hand's shape and place,
+> and the bell's clapper and slash, are left for a fresh session** ([Why the hand and the bell are not fixed
+> here](#why-the-hand-and-the-bell-are-not-fixed-here)).
 
 ## The answer
 
-**55 of the 58 renders are now identical to 1.0's, byte for byte in their pixels, and 1,649 pixels differ in the
-other three, from 1,598,215 in all 58 before.** No render was identical before. All three remaining differences are
-behavior, not look ([What still differs](#what-still-differs)): before the first good poll 2.0 draws a dot 1.0 does
-not, and after five minutes OFFLINE 2.0 counts a silent agent's age to a later time than 1.0.
+**53,963 pixels differ across the 58 renders, from 1,598,215 before, and every one is in a difference this document
+names for turn 6:**
+
+| Difference | Pixels | Renders |
+| --- | ---: | ---: |
+| The clock hand's shape and place | 49,958 | 31 |
+| The bell's clapper and slash | 2,356 | 58 |
+| Before the first good poll, a dot 1.0 does not draw | 875 | 2 |
+| A silent agent's age after five minutes OFFLINE | 774 | 1 |
+
+Everything else on every render matches 1.0's pixel for pixel: the type, the figures, the chart, the slots, the
+Cards, the hero, the log and the frame. No render is identical yet, because the bell is on all of them. The last two
+rows are behavior, not look ([What still differs](#what-still-differs)).
 
 ## How the renders were made and compared
 
@@ -33,19 +44,26 @@ not, and after five minutes OFFLINE 2.0 counts a silent agent's age to a later t
 **1.0 was measured by behavior only**, as the card allows: its running page, started with its `tools/local-service`
 and driven by 2.0's harness. Its scripts and style sheets were not read. What was read of it is marked *Measured on
 1.0* below, and was one of these: an element's painted box (`getBoundingClientRect`), its computed style
-(`getComputedStyle`), or a screenshot. **For two SVG shapes, the bell's and the clock hand's, the drawn shape was read
-from the running page's DOM** (the `d` attribute of its `<path>`, and the `<svg>` element's markup), since no box or
-style gives a path. That was told to the architect on 2026-12-18, as a reading of the page's markup that goes beyond
-boxes and styles.
+(`getComputedStyle`), or a screenshot.
+
+### Why the hand and the bell are not fixed here
+
+**This card's first commit, `9f61c07`, drew the hand and the bell from 1.0's markup.** For those two SVG shapes the
+dev lead read the drawn shape from 1.0's running page's DOM (each `<path>`'s `d` attribute, and the hand's `<svg>`
+element's markup), and told the architect. The architect ruled on 2026-12-18 that markup copied from 1.0 is not
+behavior. So the next commit took those shapes out of 2.0 and put main's back, and this document holds no path data.
+`9f61c07` stays in the history, as the architect decided; the record of what was read is with the architect. The dev
+lead who read them MUST NOT draw these two shapes. A fresh session draws them from the measurements under
+[What still differs](#what-still-differs).
 
 ## The six known differences
 
 | Difference | Settled | How |
 | --- | --- | --- |
-| The clock hand's stroke and shape | Fixed | [The clock hand](#the-clock-hand) |
+| The clock hand's stroke and shape | The stroke is fixed. The shape and place are for turn 6 | [The clock hand](#the-clock-hand), [What still differs](#what-still-differs) |
 | Body `tabular-nums` | Fixed, and `page/departed/departed.css` drops its override | [Figures](#figures) |
 | The iPad's 1.00 label, and the "All" in the back link | Fixed | [The chart's labels](#the-charts-labels), [The back link](#the-back-link) |
-| The trend arrow's shape, and the "1.25" label | Fixed | [The clock hand](#the-clock-hand), [The chart's labels](#the-charts-labels) |
+| The trend arrow's shape, and the "1.25" label | The label is fixed. The arrow is the clock hand, for turn 6 | [The chart's labels](#the-charts-labels), [What still differs](#what-still-differs) |
 | The `.rt` line-height | Fixed | [The RTR](#the-rtr) |
 | The slot's 112.45 px against 112.5 | Fixed, with a fix to the glide it exposed | [The slots](#the-slots) |
 
@@ -53,27 +71,23 @@ boxes and styles.
 
 ### The clock hand
 
-*Measured on 1.0:* the hand's `<svg>` markup and its box on a Card and on the hero.
+*Measured on 1.0:* the computed style of the hand's `<path>`.
 
-- **The shape:** a shaft from 4 to 19 and a head 6 units each way, `M4 12h15M13 6l6 6-6 6`, in a 24-unit square,
-  stroked 4 units wide with round caps and joins, so the tip is inked to 21, and the square clips the stroke. 2.0 drew
-  `M4 12H19.6M14.4 6.8L19.6 12L14.4 17.2` at a 2.4-unit stroke, with the square's `overflow: visible`.
-- **The place:** the square is 0.8 em, its corner on the last digit's center (`top: 50%; left: 50%`), and one
-  transform, `translate(-50%, -50%) rotate(θ) translateX(0.9em)`, centers it, turns it to its hour and moves it out
-  0.9 em. 2.0 turned an inner `<g>` and moved the square by variables, 0.8 em flat and 0.566 em on a diagonal, where
-  1.0's is 0.9 em and 0.636 em. A transform is not rounded to a 64th of a px as layout is, so only 1.0's exact
-  transform gave 1.0's anti-aliasing.
+- **The stroke:** 4 units wide, 1.0's computed `stroke-width` of 4px in the hand's 24-unit square, where 2.0's was
+  2.4. Round caps and joins, as 2.0's were. `svg.hand` in `page/frame/frame.css`.
 - **The Card does not clip:** a Card no longer has `overflow: hidden` (*measured*: 1.0's Card is `overflow:
   visible`).
-- `page/kit/hand.tsx`, `page/frame/frame.css`, `page/overview/overview.css`, `page/project/project.css`.
+- **Nothing else of the hand changed.** Its shape, its square and its place are main's, and are listed under
+  [What still differs](#what-still-differs).
 
 ### The RTR
 
 *Measured on 1.0:* the computed `line-height`, `display` and `padding-right` of `.rt`, and its box.
 
-- `.rt` is a flex row, centered, with `line-height` inherited, 1.35, and `padding-right: 0.883em` for the hand's
-  reach. 2.0 set `line-height: 1` and placed the hand by a `--digit-half` variable. The hero's big figure is a flex
-  row too, and its last digit a block, so that the hand's square is centered on it as on a Card.
+- `.rt` is a flex row, centered, with `line-height` inherited, 1.35, and `padding-right: 0.883em`, 1.0's computed
+  value. 2.0 set `line-height: 1` and a padding of its own, by a `--digit-half` variable. The hero's big figure is a
+  flex row too, and its last digit a block (*measured*: boxes), laid out as 1.0's to the 64th of a px. The hand still
+  hangs from the last digit as main placed it.
 
 ### Figures
 
@@ -119,8 +133,6 @@ boxes and styles.
 
 | What | 2.0 had | Now, as 1.0 | Measured on 1.0 |
 | --- | --- | --- | --- |
-| The bell's clapper | Another path | `M10.3 21a1.94 1.94 0 0 0 3.4 0` | Its `d` |
-| The bell's slash | Another path | `M3 3l18 18` | Its `d` |
 | `:root`'s color scheme | `color-scheme: dark` | None (`normal`) | Computed style |
 | The font stack | `"Inter", system-ui, sans-serif` | `"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` | Computed style |
 | The header's line heights | `h1` 1, `.word` 34 px | Inherited | Computed style, boxes |
@@ -136,6 +148,8 @@ The last three change no render; they are what the page does under a finger, and
 
 | Render | Pixels | Cause | For turn 6 |
 | --- | ---: | --- | --- |
+| 31 renders with a clock hand: every Card or hero that shows one | 49,958 | The hand's shape and place are 2.0's own. Measured on 1.0, with no path data: the hand is drawn in a 24-unit square with a 4px stroke and round caps and joins (computed style of its `<path>`); the square is 0.8 em, 41.6 px at a 52 px RTR (its box); and its center is 0.9 em from the last digit's center, the way it points. A straight-down hand at 52 px computes `transform: matrix(0, 1, -1, 0, -20.796875, 26.003124)`: a quarter turn, with the square's corner 0.4 em left of the digit's center and 0.5 em below it. 2.0's square is 0.75 em, its center 0.925 em out | Draw the hand from these measurements and the screenshots. Small: `page/kit/hand.tsx` and the three style sheets' hand rules |
+| All 58 renders: the bell, top right | 2,356 | The clapper's outline differs by about one device pixel all round, and 2.0's slash reaches about 1 CSS px further at each end than 1.0's (screenshots, `overview-bell-on` and `overview-bell-off` at 8x). The disc and the bell's body match | Draw the clapper and the slash from the screenshots. Small: `page/alerts/alerts.tsx` |
 | `iphone-16-pro/overview-waiting` | 556 | Before the first good poll, 2.0 draws the overview's display and its dot. 1.0 draws no display and no dot: its `#dots` is empty, 8 px tall (*measured*: boxes) | Behavior of the frame and the dots: draw no display before the first good poll. Small: one condition |
 | `ipad-air-11/overview-waiting` | 319 | The same | The same |
 | `ipad-air-11/overview-offline` | 774 | A silent card's blurb reads "Agent silent for 37m" in 2.0 and "32m" in 1.0, after five minutes OFFLINE. 2.0's `blurbOf` counts to the page's clock, `now - updated_at`; 1.0 counts to the last good poll, or to the server's time (*measured*: text) | Behavior: which clock a silent card's age counts to. Small, once 1.0's rule is settled by the ledger or the running 1.0. The phone's render does not show the card |
@@ -164,62 +178,62 @@ Differing pixels per render, before #0139's fixes (2.0 at `main` `6115842`) and 
 
 | Device | State | Before | After |
 | --- | --- | ---: | ---: |
-| `iphone-16-pro` | `overview-all-done` | 187 | 0 |
-| `iphone-16-pro` | `overview-bell-off` | 36,296 | 0 |
-| `iphone-16-pro` | `overview-bell-on` | 36,237 | 0 |
-| `iphone-16-pro` | `overview-breath-peak` | 77,036 | 0 |
-| `iphone-16-pro` | `overview-empty` | 79 | 0 |
-| `iphone-16-pro` | `overview-full-slots` | 36,236 | 0 |
-| `iphone-16-pro` | `overview-full-slots-keyboard` | 28,079 | 0 |
-| `iphone-16-pro` | `overview-half-slots` | 72,817 | 0 |
-| `iphone-16-pro` | `overview-half-slots-keyboard-review` | 76,912 | 0 |
-| `iphone-16-pro` | `overview-offline` | 72,853 | 0 |
-| `iphone-16-pro` | `overview-scrolled` | 136,699 | 0 |
-| `iphone-16-pro` | `overview-sign-in` | 74,149 | 0 |
-| `iphone-16-pro` | `overview-small-blocks` | 41,065 | 0 |
-| `iphone-16-pro` | `overview-stale` | 73,626 | 0 |
-| `iphone-16-pro` | `overview-waiting` | 599 | 556 |
-| `iphone-16-pro` | `project-departed` | 3,588 | 0 |
-| `iphone-16-pro` | `project-done` | 43 | 0 |
-| `iphone-16-pro` | `project-done-bottom` | 43 | 0 |
-| `iphone-16-pro` | `project-gray-silent` | 1,051 | 0 |
-| `iphone-16-pro` | `project-gray-silent-bottom` | 1,051 | 0 |
-| `iphone-16-pro` | `project-gray-too-early` | 1,030 | 0 |
-| `iphone-16-pro` | `project-gray-too-early-bottom` | 1,030 | 0 |
-| `iphone-16-pro` | `project-green` | 3,839 | 0 |
-| `iphone-16-pro` | `project-green-bottom` | 992 | 0 |
-| `iphone-16-pro` | `project-red` | 3,895 | 0 |
-| `iphone-16-pro` | `project-red-bottom` | 43 | 0 |
-| `iphone-16-pro` | `project-small-block` | 43 | 0 |
-| `iphone-16-pro` | `project-yellow` | 3,872 | 0 |
-| `iphone-16-pro` | `project-yellow-bottom` | 1,028 | 0 |
-| `ipad-air-11` | `overview-all-done` | 193 | 0 |
-| `ipad-air-11` | `overview-bell-off` | 37,351 | 0 |
-| `ipad-air-11` | `overview-bell-on` | 37,262 | 0 |
-| `ipad-air-11` | `overview-breath-peak` | 55,998 | 0 |
-| `ipad-air-11` | `overview-empty` | 56 | 0 |
-| `ipad-air-11` | `overview-full-slots` | 37,261 | 0 |
-| `ipad-air-11` | `overview-full-slots-keyboard` | 34,204 | 0 |
-| `ipad-air-11` | `overview-half-slots` | 60,112 | 0 |
-| `ipad-air-11` | `overview-half-slots-keyboard-review` | 57,214 | 0 |
-| `ipad-air-11` | `overview-offline` | 84,637 | 774 |
-| `ipad-air-11` | `overview-scrolled` | 188,872 | 0 |
-| `ipad-air-11` | `overview-sign-in` | 85,739 | 0 |
-| `ipad-air-11` | `overview-small-blocks` | 22,816 | 0 |
-| `ipad-air-11` | `overview-stale` | 84,605 | 0 |
-| `ipad-air-11` | `overview-waiting` | 352 | 319 |
-| `ipad-air-11` | `project-departed` | 2,303 | 0 |
-| `ipad-air-11` | `project-done` | 1,142 | 0 |
-| `ipad-air-11` | `project-done-bottom` | 1,860 | 0 |
-| `ipad-air-11` | `project-gray-silent` | 1,164 | 0 |
-| `ipad-air-11` | `project-gray-silent-bottom` | 1,848 | 0 |
-| `ipad-air-11` | `project-gray-too-early` | 1,650 | 0 |
-| `ipad-air-11` | `project-gray-too-early-bottom` | 1,661 | 0 |
-| `ipad-air-11` | `project-green` | 2,393 | 0 |
-| `ipad-air-11` | `project-green-bottom` | 2,259 | 0 |
-| `ipad-air-11` | `project-red` | 2,701 | 0 |
-| `ipad-air-11` | `project-red-bottom` | 1,750 | 0 |
-| `ipad-air-11` | `project-small-block` | 81 | 0 |
-| `ipad-air-11` | `project-yellow` | 3,186 | 0 |
-| `ipad-air-11` | `project-yellow-bottom` | 3,127 | 0 |
-| **All 58** | | **1,598,215** | **1,649** |
+| `iphone-16-pro` | `overview-all-done` | 187 | 43 |
+| `iphone-16-pro` | `overview-bell-off` | 36,296 | 2,887 |
+| `iphone-16-pro` | `overview-bell-on` | 36,237 | 2,828 |
+| `iphone-16-pro` | `overview-breath-peak` | 77,036 | 2,300 |
+| `iphone-16-pro` | `overview-empty` | 79 | 43 |
+| `iphone-16-pro` | `overview-full-slots` | 36,236 | 2,827 |
+| `iphone-16-pro` | `overview-full-slots-keyboard` | 28,079 | 1,514 |
+| `iphone-16-pro` | `overview-half-slots` | 72,817 | 2,646 |
+| `iphone-16-pro` | `overview-half-slots-keyboard-review` | 76,912 | 2,300 |
+| `iphone-16-pro` | `overview-offline` | 72,853 | 1,714 |
+| `iphone-16-pro` | `overview-scrolled` | 136,699 | 1,653 |
+| `iphone-16-pro` | `overview-sign-in` | 74,149 | 1,714 |
+| `iphone-16-pro` | `overview-small-blocks` | 41,065 | 43 |
+| `iphone-16-pro` | `overview-stale` | 73,626 | 43 |
+| `iphone-16-pro` | `overview-waiting` | 599 | 599 |
+| `iphone-16-pro` | `project-departed` | 3,588 | 1,167 |
+| `iphone-16-pro` | `project-done` | 43 | 43 |
+| `iphone-16-pro` | `project-done-bottom` | 43 | 43 |
+| `iphone-16-pro` | `project-gray-silent` | 1,051 | 43 |
+| `iphone-16-pro` | `project-gray-silent-bottom` | 1,051 | 43 |
+| `iphone-16-pro` | `project-gray-too-early` | 1,030 | 43 |
+| `iphone-16-pro` | `project-gray-too-early-bottom` | 1,030 | 43 |
+| `iphone-16-pro` | `project-green` | 3,839 | 1,704 |
+| `iphone-16-pro` | `project-green-bottom` | 992 | 43 |
+| `iphone-16-pro` | `project-red` | 3,895 | 1,511 |
+| `iphone-16-pro` | `project-red-bottom` | 43 | 43 |
+| `iphone-16-pro` | `project-small-block` | 43 | 43 |
+| `iphone-16-pro` | `project-yellow` | 3,872 | 1,511 |
+| `iphone-16-pro` | `project-yellow-bottom` | 1,028 | 43 |
+| `ipad-air-11` | `overview-all-done` | 193 | 33 |
+| `ipad-air-11` | `overview-bell-off` | 37,351 | 2,400 |
+| `ipad-air-11` | `overview-bell-on` | 37,262 | 2,311 |
+| `ipad-air-11` | `overview-breath-peak` | 55,998 | 1,292 |
+| `ipad-air-11` | `overview-empty` | 56 | 33 |
+| `ipad-air-11` | `overview-full-slots` | 37,261 | 2,310 |
+| `ipad-air-11` | `overview-full-slots-keyboard` | 34,204 | 1,590 |
+| `ipad-air-11` | `overview-half-slots` | 60,112 | 1,634 |
+| `ipad-air-11` | `overview-half-slots-keyboard-review` | 57,214 | 1,292 |
+| `ipad-air-11` | `overview-offline` | 84,637 | 2,245 |
+| `ipad-air-11` | `overview-scrolled` | 188,872 | 1,604 |
+| `ipad-air-11` | `overview-sign-in` | 85,739 | 1,471 |
+| `ipad-air-11` | `overview-small-blocks` | 22,816 | 33 |
+| `ipad-air-11` | `overview-stale` | 84,605 | 33 |
+| `ipad-air-11` | `overview-waiting` | 352 | 352 |
+| `ipad-air-11` | `project-departed` | 2,303 | 903 |
+| `ipad-air-11` | `project-done` | 1,142 | 33 |
+| `ipad-air-11` | `project-done-bottom` | 1,860 | 33 |
+| `ipad-air-11` | `project-gray-silent` | 1,164 | 33 |
+| `ipad-air-11` | `project-gray-silent-bottom` | 1,848 | 33 |
+| `ipad-air-11` | `project-gray-too-early` | 1,650 | 33 |
+| `ipad-air-11` | `project-gray-too-early-bottom` | 1,661 | 33 |
+| `ipad-air-11` | `project-green` | 2,393 | 843 |
+| `ipad-air-11` | `project-green-bottom` | 2,259 | 361 |
+| `ipad-air-11` | `project-red` | 2,701 | 900 |
+| `ipad-air-11` | `project-red-bottom` | 1,750 | 805 |
+| `ipad-air-11` | `project-small-block` | 81 | 33 |
+| `ipad-air-11` | `project-yellow` | 3,186 | 900 |
+| `ipad-air-11` | `project-yellow-bottom` | 3,127 | 910 |
+| **All 58** | | **1,598,215** | **53,963** |

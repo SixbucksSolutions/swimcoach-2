@@ -303,15 +303,13 @@ section.page.departed > :not(.gone-note) {
 
 /* ---- The clock hand, drawn by page/kit/hand.tsx ---- */
 
-/* The stroke is the path's, inside the square it is drawn in, which clips it as 1.0's does: its inked reach, 2 to 21
-   units each way, stays inside. */
+/* The stroke is 4 units wide, 1.0's computed stroke-width (docs/proofs/look.md). The hand's shape and its place are
+   2.0's own until turn 6 draws them from 1.0's measured boxes. */
 svg.hand {
   display: block;
   width: 24px;
   height: 24px;
-}
-
-svg.hand path {
+  overflow: visible;
   fill: none;
   stroke: currentColor;
   stroke-width: 4;
