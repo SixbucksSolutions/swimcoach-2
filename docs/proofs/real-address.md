@@ -349,14 +349,17 @@ finished page there from `wrangler.jsonc` as it stands, over this one, which tur
 - `swimcoach-test` answers with 2.0, at `/api/2026-12-15`, as production would. A suite's `full` tier MUST NOT be
   pointed at it before turn 5: it fails on `400 test_clock_disabled`, as designed.
 - 2.0's own board object, `swimcoach-2.0-board`, holds nothing: the tier stopped what it wrote.
-- **1.0's board object is untouched**, and so is the swap proof's object. 2.0 never opens either (design 2.6).
-  `swimcoach-test`'s 1.0 board object MAY still hold state from 1.0's earlier runs. 2.0 uses its own object, so the
-  41 cases see none of it.
+- **2.0 never opens 1.0's board object, or the swap proof's** (design 2.6). `swimcoach-test`'s 1.0 board object MAY
+  still hold state from 1.0's earlier runs. 2.0 uses its own object, so the 41 cases see none of it.
+- **That is not yet a promise that 1.0's objects are untouched.** While 2.0 is deployed, every object of the `Board`
+  class runs 2.0's class whenever it wakes, 1.0's included: by an alarm, for example. What 2.0's class then does to
+  an object of 1.0's is not known yet, and the architect is finding out (2026-12-18).
 - `%BEFORE%`, 1.0's version, stays in the Worker's versions, and [Putting 1.0 back](#putting-10-back) restores it at
   any time. The keeper keeps its ID in its records.
 
-**After a failure, 1.0 is back at `%BEFORE%`**, and `swimcoach-test` is as it was before step 4, except for 2.0's
-board object, which holds at most what the suite wrote before it stopped.
+**After a failure, 1.0 is back at `%BEFORE%`**, and `swimcoach-test` runs what it ran before step 4. 2.0's board
+object holds at most what the suite wrote before it stopped. Any of 1.0's objects that woke while 2.0 was deployed
+ran 2.0's class, as above.
 
 ## The next check against the live record
 
@@ -420,7 +423,8 @@ type "%REC%\8-versions-deploy.txt"
    (the swap proof's runbook). Production is not involved, so `swimcoach-test` can wait for Terry.
 
 Then run step 2's probe once more. Expected: `State:` the same status as in step 2. The swap proof showed a rollback
-across another Worker's deploy is allowed, and that 1.0's board comes back as it was.
+across another Worker's deploy is allowed, and that 1.0's board came back as it was after the swap proof's stand-in.
+Whether it does after 2.0's class has run is the open question of [What is left](#what-is-left-on-swimcoach-test-afterwards).
 
 ## The keeper's run
 
