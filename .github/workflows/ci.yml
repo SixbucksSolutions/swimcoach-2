@@ -42,3 +42,38 @@ jobs:
         run: node tools/design-map/check.ts
       - name: The suites' claimed cases
         run: node ci/run-claims.ts
+
+  # The command suite on Windows, run as agents run the command there: through bin\swimcoach.cmd, in cmd, through
+  # 2.0's local service (docs/design.md section 4.5; 1.0's acceptance/README.md, "On Windows"). It runs when a part
+  # has claimed the command suite ("cli": true in ci/claims/), and passes with no case run before then.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            acceptance/package-lock.json
+      - name: The suites' packages
+        run: |
+          npm ci --prefix acceptance
+          npm ci
+      - name: Whether the command suite is claimed
+        id: claims
+        shell: bash
+        run: >-
+          node --input-type=module -e 'import { appendFileSync } from "node:fs";
+          import { readClaims } from "./ci/run-claims.ts";
+          const { claims } = readClaims("ci/claims");
+          appendFileSync(process.env.GITHUB_OUTPUT, `cli=${claims.cli}\n`);
+          console.log(claims.cli ? "The command suite is claimed." : "The command suite is not claimed yet.");'
+      - name: The command suite, through bin\swimcoach.cmd in cmd
+        if: steps.claims.outputs.cli == 'true'
+        shell: cmd
+        run: node tools\local-service\run.ts -- node acceptance\cli\run.ts --command bin\swimcoach.cmd
