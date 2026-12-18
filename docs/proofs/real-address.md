@@ -47,10 +47,21 @@ says what that check expects.
 
 - **Production MUST NOT be touched.** Every `wrangler` command here names `swimcoach-test`, by `--env test` or by
   `--name swimcoach-test`. `wrangler deploy` without `--env test` deploys production: it MUST NOT be run.
-- **Wrangler MUST be the one 2.0 pins, 4.176.0, from the clone's own `node_modules`.** It MUST have the keeper's
-  Cloudflare credentials, given however the keeper gives them to Wrangler. This document names none. If the
-  keeper's only way to give them is a wrapper that runs another Wrangler, or that runs in 1.0's checkout, stop before
-  step 1 and tell the architect: 1.0's configuration MUST NOT be what deploys.
+- **Wrangler MUST be the one 2.0 pins, 4.176.0, from the clone's own `node_modules`, and every `%WR%` line MUST run
+  with the clone as the current folder.** `%WR%` runs it through the keeper's own wrapper, 1.0's
+  `scripts\wrangler.ps1` on the laptop, which gives Wrangler the keeper's Cloudflare credentials for that one run and
+  runs `npx wrangler` in the current folder. This document names no credential. Step 1's `%WR% --version` is the
+  proof that it is the clone's Wrangler. If it prints anything but `4.176.0`, stop and tell the architect: 1.0's
+  Wrangler or configuration MUST NOT be what deploys.
+- **Arguments reach Wrangler through PowerShell's `-File`, and the run checks that they arrive as typed.** cmd hands
+  each argument to `powershell.exe`, and `-File` passes them to the script as plain strings, which PowerShell does not
+  parse as its own syntax. So `SWIMCOACH_TEST_CLOCK:off`, `%BEFORE%@100` and a quoted `--message "..."` arrive whole.
+  This document's author has not read the wrapper, which is 1.0's code, so the run checks instead: step 3's dry run
+  shows whether `--var` arrived, and step 4's status shows whether the message arrived in one piece.
+- **The wrapper's exit status is not necessarily Wrangler's.** The `wrangler exit` lines are recorded, but what Wrangler
+  printed and what `deployments status` shows decide each step.
+- **A `.json` record written through the wrapper MAY hold a line that is not JSON**, such as a warning. It is still
+  read with `type`, and the warning is reported with it.
 - **Nothing else SHOULD use `swimcoach-test` during the run.** The architect confirms that no suite is pointed at it
   before the keeper starts.
 - **Once step 4 has deployed, the run ends with 2.0 passing or with 1.0 back.** If any step from 4 on fails, follow
@@ -72,15 +83,18 @@ set "COMMIT=<the merge commit the architect gives>"
 set "CLONE=%TEMP%\swimcoach-2-0137"
 set "REC=%TEMP%\swimcoach-2-0137-records"
 set "CFG=%USERPROFILE%\.secrets\swimcoach\cli-test.json"
-set "WR=node_modules\.bin\wrangler"
 set "WRANGLER_HIDE_BANNER=true"
 git clone -c core.autocrlf=false https://github.com/SixbucksSolutions/swimcoach-2.git "%CLONE%"
 git -C "%CLONE%" checkout --detach %COMMIT%
 git -C "%CLONE%" rev-parse HEAD
 mkdir "%REC%"
 cd /d "%CLONE%"
+set "WR=powershell -NoProfile -ExecutionPolicy Bypass -File C:\Projects\swimcoach\scripts\wrangler.ps1"
 node --version
 ```
+
+- **Every `%WR%` line from here on MUST run in `%CLONE%`.** If the window changes folder, run `cd /d "%CLONE%"` again
+  first.
 
 - `rev-parse` MUST print `%COMMIT%` in full, and `node --version` MUST print `v26.` and more. If not, stop and report it.
 - `core.autocrlf=false` keeps the files' LF line endings, so the page deployed is byte for byte the page CI built.
@@ -98,7 +112,8 @@ npm run build
 
 - Both installs MUST end without an error. `npm run build` MUST end with `Built the page in` and the clone's
   `dist\page` folder.
-- `%WR% --version` MUST print `4.176.0`. If it prints another version, stop and report it.
+- **`%WR% --version` MUST print `4.176.0`**, which shows that the wrapper runs the clone's own Wrangler. If it prints
+  anything else, stop and report it. Nothing has changed.
 
 ## 2. Record what `swimcoach-test` runs now
 
@@ -158,6 +173,9 @@ findstr /c:"no live" "%REC%\3-dry-run.txt"
 - The dry run MUST read the assets from the clone's `dist\page`, MUST list `env.BOARD (Board)` as a Durable Object,
   `env.ASSETS`, `env.ACCESS_TEAM_DOMAIN`, `env.ACCESS_AUD` and `env.SWIMCOACH_TEST_CLOCK`, and MUST end with
   `--dry-run: exiting now.`
+- **`env.SWIMCOACH_TEST_CLOCK` MUST show `("(hidden)")`**, which is how Wrangler 4.176 shows a value given by
+  `--var`. `("on")` means the flag did not arrive through the wrapper and the file's value would deploy: stop and
+  report it. On this host, on 2026-12-18, the same dry run showed `("on")` without the flag and `("(hidden)")` with it.
 - **`findstr` MUST print nothing.** A `no live exports entry` warning means Wrangler does not see `Board`'s export,
   and a deploy without it is reconciled "against an empty config" (the swap proof): stop and report it.
 
@@ -172,7 +190,8 @@ type "%REC%\4-status.txt"
 ```
 
 - Expected: `wrangler exit 0`, `Uploaded swimcoach-test` in the deploy's output, and in `4-status.txt` one version at
-  100% that is not `%BEFORE%`. **Any other name than `swimcoach-test` in the output is a failure**: go to
+  100% that is not `%BEFORE%`, whose message is `localswim 0137: 2.0 at a real address` in full. A message cut at
+  its first space means the wrapper split a quoted argument: report it with the rest. **Any other name than `swimcoach-test` in the output is a failure**: go to
   [Putting 1.0 back](#putting-10-back) at once, and report it as the first thing.
 - **`--durable-objects-code-update-mode immediate`** is there because Wrangler 4.176 otherwise defers a Durable
   Object's new code by up to 300 seconds (the swap proof).
@@ -270,6 +289,8 @@ finished page there from `wrangler.jsonc` as it stands, over this one, which tur
   pointed at it before turn 5: it fails on `400 test_clock_disabled`, as designed.
 - 2.0's own board object, `swimcoach-2.0-board`, holds nothing: the tier stopped what it wrote.
 - **1.0's board object is untouched**, and so is the swap proof's object. 2.0 never opens either (design 2.6).
+  `swimcoach-test`'s 1.0 board object MAY still hold state from 1.0's earlier runs. 2.0 uses its own object, so the
+  41 cases see none of it.
 - `%BEFORE%`, 1.0's version, stays in the Worker's versions, and [Putting 1.0 back](#putting-10-back) restores it at
   any time. The keeper keeps its ID in its records.
 
@@ -319,6 +340,8 @@ type "%REC%\8-rollback.txt"
 %WR% deployments status --name swimcoach-test > "%REC%\8-status.txt" 2>&1
 type "%REC%\8-status.txt"
 ```
+
+   It has worked when `8-status.txt` shows `%BEFORE%` alone at 100%, with the message `localswim 0137: back to 1.0`.
 
 2. If that fails, run the rollback above once more.
 3. If it fails again, deploy the version directly:
