@@ -1,4 +1,5 @@
-// server/metrics/api.ts — face.
+// server/metrics/api.ts — face of `metrics`, the math and the verdicts (docs/design.md 2.3). The thresholds, and the
+// whole state body at a time.
 import type { Metrics, StateBody, Thresholds } from "../../shared/contract.ts";
 import type { TrackedMilestone } from "../records.ts";
 import { metricsOf } from "./math.ts";
@@ -13,7 +14,10 @@ export const THRESHOLDS: Thresholds = {
   min_stories_for_rtr: 3,
 };
 
-/** api.md 6.3 for one milestone. */
+/**
+ * api.md 6.3 for one milestone. The golden fixtures' tests read the metrics here; buildState reaches the same math
+ * through state.ts.
+ */
 export function computeMetrics(tracked: TrackedMilestone, thresholds: Thresholds): Metrics {
   return metricsOf(tracked, thresholds);
 }

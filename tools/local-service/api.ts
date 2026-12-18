@@ -1,4 +1,5 @@
-// tools/local-service/api.ts — face. What run.ts is made of, so that tests start a Worker of their own.
+// tools/local-service/api.ts — face of `local`, the local service (docs/design.md 2.8). What run.ts is made of, so that
+// tests start a Worker of their own.
 
 export interface LocalOptions {
   /** The Wrangler config of the Worker to start, at its top level. run.ts gives the repository's wrangler.jsonc. */

@@ -1,5 +1,5 @@
-// shared/json.ts — face. Reading JSON that comes from outside: its bytes as text, and its objects, for the rules, the
-// config file, the command and the carry-over.
+// shared/json.ts — face of `rules` (docs/design.md 2.2). Reading JSON that comes from outside: its bytes as text, and
+// its objects, for the rules, the config file, the command and the carry-over.
 
 /** TextDecoder is a global of Node, the Workers runtime and the browser, but not of the language. */
 const web = globalThis as unknown as {

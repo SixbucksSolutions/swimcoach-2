@@ -1,4 +1,5 @@
-// command/api.ts — face.
+// command/api.ts — face of `command`, swimcoach (docs/design.md 2.7). Runs one command line against everything it
+// touches outside itself, so that tests can stand in for each.
 
 import { run } from "./run.ts";
 

@@ -544,7 +544,7 @@ describe("Paths and methods (api.md 1, 3, 7)", () => {
       assert.equal(routeOf(pathname), wasPageFile ? "page_file" : undefined, pathname);
       if (!wasPageFile) {
         for (const method of ["GET", "POST", "PUT"]) {
-          // biome-ignore lint/performance/noAwaitInLoops: one request at a time, each checked on its own
+          // One request at a time, each checked on its own.
           expectError(await send(deps, method, path), 404, "not_found", "There is no such path.");
         }
         continue;

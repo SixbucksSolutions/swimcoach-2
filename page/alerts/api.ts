@@ -1,4 +1,5 @@
-// page/alerts/api.ts — face. A stub by T02-S06; built by T03-S05.
+// page/alerts/api.ts — face of `alerts` (docs/design.md 2.13). What a new ask is, the bell, the chime, the jump to the
+// overview and the tab's title.
 import type { ComponentType } from "preact";
 import type { PageApi } from "../frame/api.ts";
 import { createAlerts } from "./alerts.tsx";
