@@ -271,6 +271,16 @@ describe("the card area's glide around the warning line (UX-235)", () => {
     assert.equal(glide.warn, null);
   });
 
+  it("as the line goes, the overview's room below the cards is rounded up to a whole px, as its section's height is", () => {
+    const glide = planArea(79.875, 14, 8, false);
+    assert.deepEqual(glide.pages, [
+      { marginTop: "79.875px", marginBottom: "-79.875px" },
+      { marginTop: "0px", marginBottom: "0px" },
+    ]);
+    assert.deepEqual(glide.inner, [{ paddingBottom: "80px" }, { paddingBottom: "0px" }]);
+    assert.deepEqual(glide.bar, [{ bottom: "79.875px" }, { bottom: "0px" }]);
+  });
+
   it("writes lengths to a millionth, whole for a 64th of a px, never as -0", () => {
     assert.equal(px(-0.0000001), "0px");
     assert.equal(px(118.828125), "118.828125px");

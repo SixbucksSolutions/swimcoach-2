@@ -40,12 +40,20 @@ jobs:
         run: node --test "shared/**/*.test.ts" "server/**/*.test.ts" "command/**/*.test.ts" "page/**/*.test.ts" "tools/**/*.test.ts" "ci/**/*.test.ts"
       - name: The design's map of the contract and the UX ledger
         run: node tools/design-map/check.ts
-      - name: The suites' claimed cases
-        run: node ci/run-claims.ts
+      # Every suite whole, from turn 5 on (docs/design.md section 4.5). Each script builds the page first.
+      - name: The API suite, full with the test clock and then clock-free
+        run: npm run acceptance:api
+      - name: The command suite
+        run: npm run acceptance:cli
+      - name: WebKit for the browser suite and the live suite
+        run: npx --prefix acceptance playwright install --with-deps webkit
+      - name: The browser suite
+        run: npm run acceptance:ui
+      - name: The live suite
+        run: npm run acceptance:live
 
-  # The command suite on Windows, run as agents run the command there: through bin\swimcoach.cmd, in cmd, through
-  # 2.0's local service (docs/design.md section 4.5; 1.0's acceptance/README.md, "On Windows"). It runs when a part
-  # has claimed the command suite ("cli": true in ci/claims/), and passes with no case run before then.
+  # The command suite on Windows, whole, run as agents run the command there: through bin\swimcoach.cmd, in cmd, through
+  # 2.0's local service (docs/design.md section 4.5; 1.0's acceptance/README.md, "On Windows").
   windows:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -65,16 +73,6 @@ jobs:
         run: npm ci --prefix acceptance
       - name: The repository's own packages
         run: npm ci
-      - name: Whether the command suite is claimed
-        id: claims
-        shell: bash
-        run: >-
-          node --input-type=module -e 'import { appendFileSync } from "node:fs";
-          import { readClaims } from "./ci/run-claims.ts";
-          const { claims } = readClaims("ci/claims");
-          appendFileSync(process.env.GITHUB_OUTPUT, `cli=${claims.cli}\n`);
-          console.log(claims.cli ? "The command suite is claimed." : "The command suite is not claimed yet.");'
       - name: The command suite, through bin\swimcoach.cmd in cmd
-        if: steps.claims.outputs.cli == 'true'
         shell: cmd
         run: node tools\local-service\run.ts -- node acceptance\cli\run.ts --command bin\swimcoach.cmd

@@ -11,8 +11,12 @@ export const GAP = 10;
 /** The content minimums of a full and a half slot (UX-142, UX-170). */
 export const FULL_FLOOR = 101.7;
 export const HALF_FLOOR = 83.5;
-/** The GO CODE REVIEW line's bar: the 10 px above the line, and the line, 14 px at 1.3 with 5 px of padding (UX-175). */
-export const DONE_ROOM = GAP + 14 * 1.3 + 2 * 5;
+/**
+ * The room the slots leave the GO CODE REVIEW line's bar: the 10 px above the line, and the line, 14 px at 1.3 with
+ * 5 px of padding (UX-175), in whole px. The bar lays out 38.19 px, but 1.0's slots leave it 38: its half slots on a
+ * 402 x 874 phone are 112.5 px, measured on its running page (docs/proofs/look.md).
+ */
+export const DONE_ROOM = Math.round(GAP + 14 * 1.3 + 2 * 5);
 /** The RTR's size runs between these, the largest that keeps the clock hand 16 px from the Card's edge (UX-145). */
 export const RTR_MIN = 18;
 export const RTR_MAX = 52;

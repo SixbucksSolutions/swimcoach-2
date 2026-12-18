@@ -26,9 +26,11 @@
   gap: 12px;
   height: var(--slot);
   padding: 12px 18px;
-  overflow: hidden;
   border-radius: 18px;
   cursor: pointer;
+  /* No overflow: hidden, as 1.0's computed overflow for a Card is visible, and no tap highlight, as its computed
+     -webkit-tap-highlight-color is (docs/proofs/look.md). */
+  -webkit-tap-highlight-color: transparent;
   /* The RTR is sized from the Card's own height, so that it follows the Card as it glides (UX-181, UX-235). */
   container-type: size;
 }
@@ -115,27 +117,31 @@
 /* ---- The RTR and its clock hand (UX-057 to UX-067, UX-145, UX-146) ----
    The RTR is the largest size, between 18 and 52 px, that keeps a vertical hand 16 px from the Card's edge: the hand
    reaches 1.3 em from the RTR's center, which is the Card's. The Card's height is its own, read through its container
-   (cqh, of its content box, 24 px less than the Card): half of it less 16 px is 50cqh less 4 px. The hand is a 0.75 em square whose center is 0.925 em
-   from the last digit's center, so a 3 o'clock hand's inked tip (21 of its 24 units) is 1.20625 em right of it. The
-   block's right padding puts that tip on the Card's 18 px padding edge: 1.20625 em less half the last digit. */
+   (cqh, of its content box, 24 px less than the Card): half of it less 16 px is 50cqh less 4 px. The hand is a 0.75 em
+   square whose center is 0.925 em from the last digit's center, so a 3 o'clock hand's inked tip (21 of its 24 units) is
+   1.20625 em right of it. The block's right padding, 0.883 em, is 1.0's, measured as a computed style
+   (docs/proofs/look.md); it puts that tip within 0.006 em of the Card's 18 px padding edge. The hand's size and place
+   are 2.0's own until turn 6. The line box is the page's 1.35; the glyphs sit at its middle whatever its height. */
 
 .ov .pc .rt {
   position: relative;
+  display: flex;
   flex: none;
+  align-items: center;
   align-self: center;
-  padding-right: calc(1.20625em - var(--digit-half));
+  padding-right: 0.883em;
   font-size: clamp(18px, calc((50cqh - 4px) / 1.3), 52px);
   font-weight: 900;
-  line-height: 1;
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   white-space: nowrap;
   opacity: 1;
-  --digit-half: 0.3173em;
 }
 
+/* The last digit, a flex item of its own as the digits before it are: laid out as 1.0's, to the 64th of a px. */
 .ov .pc .pivot {
   position: relative;
-  display: inline-block;
+  display: block;
 }
 
 .ov .pc svg.hand {
@@ -198,6 +204,7 @@
   letter-spacing: 0.04em;
   text-align: center;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* ---- The empty state (UX-176, UX-207) ---- */
