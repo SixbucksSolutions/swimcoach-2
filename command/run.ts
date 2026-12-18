@@ -1,14 +1,15 @@
 // `swimcoach report` and `swimcoach stop` (cli.md 2 to 6): what each sends, and what it prints and exits with.
 import { posix, win32 } from "node:path";
 import { type ConfigProblem, readConfig } from "../shared/config.ts";
-import { REPORT_PATH, STOP_PATH, type Problem, type Report, type StopRequest } from "../shared/contract.ts";
+import { LANE_KEYS, REPORT_PATH, STOP_PATH, type Problem, type Report, type StopRequest } from "../shared/contract.ts";
+import { decodeUtf8, isRecord } from "../shared/json.ts";
+import { finishedOf, totalOf } from "../shared/lanes.ts";
 import { checkReport, checkStop } from "../shared/report-rules.ts";
 import type { CommandIo } from "./api.ts";
-import { FIELD_FLAGS, parse, type ReportOptions, type StopOptions } from "./program.ts";
+import { EXIT } from "./exit.ts";
+import { FIELD_FLAGS, type FieldKey, laneOption, parse, type ReportOptions, type StopOptions } from "./program.ts";
 import { send } from "./send.ts";
 import { type Naming, problemLine } from "./words.ts";
-
-const EXIT = { ok: 0, failed: 1, usage: 2, config: 6 } as const;
 
 /** Hours from a flag: digits, or digits, a point and digits (cli.md 2). Anything else stays text, which is refused. */
 const HOURS = /^\d+(?:\.\d+)?$/u;
@@ -39,7 +40,7 @@ async function report(io: CommandIo, options: ReportOptions): Promise<number> {
   let body: unknown;
   let naming: Naming;
   if (options.file === undefined) {
-    const missing = FIELD_FLAGS.filter(([, key]) => options[key] === undefined).map(([flag]) => flag);
+    const missing = FIELD_FLAGS.filter((field) => options[field.key] === undefined).map((field) => field.flag);
     if (missing.length > 0) {
       io.stderr(
         `Missing required flags: ${missing.join(", ")}.\n` +
@@ -75,7 +76,7 @@ async function stop(io: CommandIo, options: StopOptions): Promise<number> {
 
 /** The body the field flags give, in the report's shape. A value that is no number stays text, for checkReport. */
 function fromFlags(options: ReportOptions): Record<string, unknown> {
-  const value = (key: (typeof FIELD_FLAGS)[number][1]): string => options[key] ?? "";
+  const value = (key: FieldKey): string => options[key] ?? "";
   const hours = (text: string): unknown => (HOURS.test(text) ? Number(text) : text);
   const count = (text: string): unknown => (COUNT.test(text) ? Number(text) : text);
   return {
@@ -84,13 +85,7 @@ function fromFlags(options: ReportOptions): Record<string, unknown> {
     milestone: value("milestone"),
     active_hours: hours(value("activeHours")),
     cap_hours: hours(value("capHours")),
-    lanes: {
-      ready_for_work: count(value("readyForWork")),
-      in_progress: count(value("inProgress")),
-      needs_terry: count(value("needsTerry")),
-      ready_for_review: count(value("readyForReview")),
-      completed: count(value("completed")),
-    },
+    lanes: Object.fromEntries(LANE_KEYS.map((lane) => [lane, count(value(laneOption(lane)))])),
     ...(options.needsMe === undefined ? {} : { needs_me: options.needsMe }),
   };
 }
@@ -108,8 +103,8 @@ async function readReport(io: CommandIo, file: string): Promise<Read> {
   }
   let text: string;
   try {
-    // The decoder drops one byte order mark, and one more is dropped here, as 1.0 does.
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/u, "");
+    // Up to two byte order marks are dropped, as 1.0 does.
+    text = decodeUtf8(bytes);
   } catch {
     return { ok: false, message: `The report from ${name} is not valid UTF-8.` };
   }
@@ -136,8 +131,8 @@ function reported(sent: Report, answer: unknown): string | undefined {
     return undefined;
   }
   const { lanes } = sent;
-  const finished = lanes.ready_for_review + lanes.completed;
-  const total = lanes.ready_for_work + lanes.in_progress + lanes.needs_terry + finished;
+  const finished = finishedOf(lanes);
+  const total = totalOf(lanes);
   const added = answer.added ? " New on the board." : "";
   return (
     `Reported ${names}: ${String(finished)} of ${String(total)} finished, ` +
@@ -158,10 +153,6 @@ function stopped(answer: unknown): string | undefined {
 function echoed(answer: Record<string, unknown>): string | undefined {
   const { project, milestone } = answer;
   return typeof project === "string" && typeof milestone === "string" ? `${project} ${milestone}` : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The default config file's path (cli.md 5). */

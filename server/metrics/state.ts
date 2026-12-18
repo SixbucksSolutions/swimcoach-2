@@ -1,9 +1,8 @@
 // api.md 6: the verdicts of one milestone, and the whole state body at a time. Pure: `now` is always an argument.
-import { asciiLower, LANE_KEYS, needsMeSentence } from "../../shared/contract.ts";
+import { asciiLower, needsMeSentence } from "../../shared/contract.ts";
 import type {
   Color,
   Feed,
-  Lanes,
   Metrics,
   Milestone,
   Mode,
@@ -12,6 +11,7 @@ import type {
   StateBody,
   Thresholds,
 } from "../../shared/contract.ts";
+import { finishedOf, lanesFrom, totalOf } from "../../shared/lanes.ts";
 import type { MilestoneRecord, SampleRecord, TrackedMilestone } from "../records.ts";
 import { activeSeconds, metricsOf } from "./math.ts";
 
@@ -112,23 +112,12 @@ export function compareMilestones(a: MilestoneRecord, b: MilestoneRecord): numbe
   );
 }
 
-function lanesInOrder(lanes: Lanes): Lanes {
-  const [ready_for_work, in_progress, needs_terry, ready_for_review, completed] = LANE_KEYS.map((key) => lanes[key]);
-  return {
-    ready_for_work: ready_for_work as number,
-    in_progress: in_progress as number,
-    needs_terry: needs_terry as number,
-    ready_for_review: ready_for_review as number,
-    completed: completed as number,
-  };
-}
-
 /** One milestone of the state body at `now` (api.md 6.2 to 6.6, 6.9). */
 export function milestoneOf(tracked: TrackedMilestone, now: number, thresholds: Thresholds): Milestone {
   const record = tracked.record;
-  const lanes = lanesInOrder(record.lanes);
-  const finished = lanes.ready_for_review + lanes.completed;
-  const total = LANE_KEYS.reduce((sum, key) => sum + lanes[key], 0);
+  const lanes = lanesFrom((key) => record.lanes[key]);
+  const finished = finishedOf(lanes);
+  const total = totalOf(lanes);
   const done = total > 0 && finished === total;
   const needs_me = record.needs_me ?? needsMeSentence(lanes.needs_terry);
   const active_minutes_since_move = (activeSeconds(record.active_hours) - activeSeconds(record.move_hours)) / 60;

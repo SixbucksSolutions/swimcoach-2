@@ -1,15 +1,20 @@
 // Shows that the sign-in check's tests fail when any one of its rules is broken (localswim #0122's proof).
 //
-// Each mutant is a copy of server/access/ under dist/mutants/<nn>/ with one rule broken by one exact replacement in
-// check.ts. A mutant's tests MUST fail, and MUST still run: a copy that does not load proves nothing. The copy with no
-// change MUST pass, or a mutant's failures prove nothing either.
+// Each mutant is check.ts with one rule broken by one replacement. check.test.ts runs where it is, in a process of its
+// own, and mutant-hook.test-support.ts serves the broken source in place of check.ts, so every import resolves as it
+// does for the real file; mutant-reporter.test-support.ts counts its tests. A mutant's tests MUST fail, and MUST still run: a copy that does not load proves nothing.
+// The source with no change MUST pass, or a mutant's failures prove nothing either.
+//
+// The text to replace is found whatever the spacing and line breaks between its tokens, so reformatting check.ts
+// breaks no mutant; renaming what a mutant names still does, and the mutant is then written again. The tests are
+// counted from node:test's own events, never from a reporter's words.
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
 
 interface Mutant {
   readonly rule: string;
@@ -168,46 +173,87 @@ const MUTANTS: readonly Mutant[] = [
   },
 ];
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, "..", "..");
+const here = import.meta.dirname;
+const checkUrl = pathToFileURL(join(here, "check.ts")).href;
 const source = readFileSync(join(here, "check.ts"), "utf8");
 
+const WORD = /^[\p{L}\p{N}_$]/u;
+
+/**
+ * The text to replace as a pattern that allows any spacing and line breaks between its tokens: some space between two
+ * words, none or any between a word and a mark.
+ */
+function pattern(find: string): RegExp {
+  const tokens = find.match(/[\p{L}\p{N}_$]+|\S/gu) ?? [];
+  const parts = tokens.map((token, index) => {
+    const escaped = token.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
+    if (index === 0) {
+      return escaped;
+    }
+    const previous = tokens[index - 1] ?? "";
+    return `${WORD.test(previous) && WORD.test(token) ? "\\s+" : "\\s*"}${escaped}`;
+  });
+  return new RegExp(parts.join(""), "gu");
+}
+
 function count(text: string, find: string): number {
-  return text.split(find).length - 1;
+  return [...text.matchAll(pattern(find))].length;
 }
 
-function tally(output: string, name: string): number {
-  return Number(new RegExp(`^ℹ ${name} (\\d+)$`, "mu").exec(output)?.[1] ?? Number.NaN);
-}
-
-/** Runs the tests of a copy of server/access/ whose check.ts has `find` replaced by `replace`. */
-function runCopy(index: number, find: string, replace: string): { failed: number; passed: number } {
-  const folder = join(root, "dist", "mutants", String(index).padStart(2, "0"), "server", "access");
-  rmSync(folder, { recursive: true, force: true });
-  mkdirSync(folder, { recursive: true });
-  for (const file of ["api.ts", "check.test.ts"]) {
-    copyFileSync(join(here, file), join(folder, file));
-  }
-  writeFileSync(join(folder, "check.ts"), find === "" ? source : source.replace(find, replace));
+/** Runs check.test.ts against check.ts with `find` replaced by `replace`, or as it is when `find` is empty. */
+function runMutant(find: string, replace: string): { failed: number; passed: number } {
+  const broken = find === "" ? source : source.replace(new RegExp(pattern(find).source, "u"), () => replace);
   // A test run started inside another one reports to it, not as itself, unless this is cleared.
-  const env = { ...process.env };
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    SWIMCOACH_MUTANT_URL: checkUrl,
+    SWIMCOACH_MUTANT_SOURCE: broken,
+  };
   delete env.NODE_TEST_CONTEXT;
-  const result = spawnSync(process.execPath, ["--test", join(folder, "check.test.ts")], { encoding: "utf8", env });
-  const output = `${result.stdout}${result.stderr}`;
-  return { failed: tally(output, "fail"), passed: tally(output, "pass") };
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      pathToFileURL(join(here, "mutant-hook.test-support.ts")).href,
+      "--test-reporter",
+      pathToFileURL(join(here, "mutant-reporter.test-support.ts")).href,
+      "--test-reporter-destination",
+      "stdout",
+      "--test",
+      join(here, "check.test.ts"),
+    ],
+    { encoding: "utf8", env },
+  );
+  const line = result.stdout.trim().split("\n").at(-1) ?? "";
+  try {
+    return JSON.parse(line) as { failed: number; passed: number };
+  } catch {
+    assert.fail(`The run wrote no counts: ${result.stdout}${result.stderr}`);
+  }
 }
 
 test("The code as it is passes its tests", () => {
-  const run = runCopy(0, "", "");
-  assert.equal(run.failed, 0);
-  assert.ok(run.passed > 0, "No test ran");
+  const result = runMutant("", "");
+  assert.equal(result.failed, 0);
+  assert.ok(result.passed > 0, "No test ran");
 });
 
-for (const [index, mutant] of MUTANTS.entries()) {
+test("The mutant hook serves the source it is given", () => {
+  const result = runMutant("export const ASSERTION_HEADER", "throw new Error();\nexport const ASSERTION_HEADER");
+  assert.equal(result.passed, 0, "A check.ts that throws as it loads MUST run no test");
+});
+
+test("The text to replace is found whatever its spacing", () => {
+  assert.equal(count("if (!(exp >\n    nowSeconds)) {", "if (!(exp > nowSeconds)) {"), 1);
+  assert.equal(count("const  x = 1;", "const x = 1;"), 1);
+  assert.equal(count("constx = 1;", "const x = 1;"), 0, "Two words MUST stay apart");
+});
+
+for (const mutant of MUTANTS) {
   test(`Broken: ${mutant.rule}`, () => {
     assert.equal(count(source, mutant.find), 1, "The text to replace MUST be in check.ts exactly once");
-    const run = runCopy(index + 1, mutant.find, mutant.replace);
-    assert.ok(run.passed > 0, "The broken copy MUST still load and run its tests");
-    assert.ok(run.failed > 0, "No test failed: nothing guards this rule");
+    const result = runMutant(mutant.find, mutant.replace);
+    assert.ok(result.passed > 0, "The broken copy MUST still load and run its tests");
+    assert.ok(result.failed > 0, "No test failed: nothing guards this rule");
   });
 }
