@@ -18,10 +18,15 @@ import {
 } from "./bell.ts";
 import { buzz, playChime } from "./chime.ts";
 
-/** The bell's strokes on a 24 unit grid: the bell, its clapper, and the slash that only the off bell has. */
+/**
+ * The bell's strokes on a 24 unit grid: the bell, its clapper, and the slash that only the off bell has. The clapper
+ * and the slash are fitted to 1.0's renders of overview-bell-on and overview-bell-off (design/v1-reference/), pixel
+ * by pixel: the clapper's arc has a radius of 1.94 units between the same ends, and the slash runs from 3 to 21 on
+ * both axes. Each draws every pixel of 1.0's bell, on both devices (localswim #0147).
+ */
 const BELL_PATH = "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9";
-const CLAPPER_PATH = "M10.3 21a2 2 0 0 0 3.4 0";
-const SLASH_PATH = "M2 2l20 20";
+const CLAPPER_PATH = "M10.3 21a1.94 1.94 0 0 0 3.4 0";
+const SLASH_PATH = "M3 3l18 18";
 
 type AudioContextClass = new () => AudioContext;
 
