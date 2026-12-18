@@ -68,14 +68,16 @@ const STATUSES: { readonly [code in ErrorCode]: number } = {
 
 /**
  * The forms of a page file's path (design 2.6). The form picks the route whatever the method, and only a GET looks
- * for the file (api.md 3). A name is one non-empty path segment; a script's path MAY hold folders.
+ * for the file (api.md 3). Each form is as narrow as the names it serves: 1.0's own forms keep 1.0's names, and 2.0's
+ * nested scripts and its one font take only the names 2.0's build writes, so that every other path is 404, as in 1.0.
  */
 const PAGE_FILE_FORMS: readonly RegExp[] = [
   /^\/manifest\.webmanifest$/u,
-  /^\/css\/[^/]+\.css$/u,
-  /^\/js\/(?:[^/]+\/)*[^/]+\.js$/u,
-  /^\/fonts\/[^/]+\.woff2$/u,
-  /^\/icons\/[^/]+\.png$/u,
+  /^\/css\/[a-z]+\.css$/u,
+  /^\/js\/[a-z]+\.js$/u,
+  /^\/js\/(?:[a-z0-9-]+\/)+[a-z0-9-]+\.js$/u,
+  /^\/fonts\/InterVariable-latin\.woff2$/u,
+  /^\/icons\/[a-z0-9-]+\.png$/u,
 ];
 
 type Route = "report" | "stop" | "state" | "healthz" | "page" | "page_file";

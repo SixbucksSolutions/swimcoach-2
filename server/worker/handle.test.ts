@@ -1,6 +1,8 @@
 // The api part's own tests (docs/design.md section 4.4): handle with a fake board, access check and assets. The order
 // of checks, every error and its words, Allow, Cache-Control, the page's files and the test clock switch.
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { describe, it } from "node:test";
 import type { Report, StateBody, StopRequest } from "../../shared/contract.ts";
 import { REPORT_PATH, STATE_PATH, STOP_PATH } from "../../shared/contract.ts";
@@ -45,6 +47,8 @@ type Call =
 
 interface Fakes {
   readonly calls: Call[];
+  /** The time each access check was given. */
+  readonly accessTimes: number[];
   readonly deps: Deps;
 }
 
@@ -59,9 +63,12 @@ interface Options {
 
 function fakes(options: Options = {}): Fakes {
   const calls: Call[] = [];
+  const accessTimes: number[] = [];
   const access: AccessCheck = {
-    check: async () =>
-      options.authenticated === false ? { ok: false, why: "No assertion." } : { ok: true, caller: "terry" },
+    check: async (_headers, nowSeconds) => {
+      accessTimes.push(nowSeconds);
+      return options.authenticated === false ? { ok: false, why: "No assertion." } : { ok: true, caller: "terry" };
+    },
   };
   const fail = (): never => {
     throw new Error("The board failed.");
@@ -111,7 +118,7 @@ function fakes(options: Options = {}): Fakes {
       }
       return new Response("Not Found", { status: 404 });
     });
-  return { calls, deps: { access, board, assets, testClock: options.testClock ?? false, now: () => NOW } };
+  return { calls, accessTimes, deps: { access, board, assets, testClock: options.testClock ?? false, now: () => NOW } };
 }
 
 interface Send {
@@ -195,11 +202,17 @@ describe("Paths and methods (api.md 1, 3, 7)", () => {
     for (const path of [
       "/manifest.webmanifest",
       "/css/frame.css",
+      "/css/a.css",
+      "/js/app.js",
       "/js/page/main.js",
-      "/js/vendor/preact.js",
-      "/js/x.js",
-      "/fonts/Inter.woff2",
+      "/js/page/overview/slot-geometry.js",
+      "/js/shared/report-rules.js",
+      "/js/vendor/preact-jsx-runtime.js",
+      "/js/a-1/b-2/c3.js",
+      "/fonts/InterVariable-latin.woff2",
       "/icons/swimcoach-192.png",
+      "/icons/a.png",
+      "/icons/0-x.png",
     ]) {
       assert.equal(routeOf(path), "page_file", path);
     }
@@ -212,18 +225,90 @@ describe("Paths and methods (api.md 1, 3, 7)", () => {
       "/healthz/",
       "/Healthz",
       "//healthz",
+      "/nope",
+      "/manifest.webmanifest/",
+      "/Manifest.webmanifest",
+      "/manifest.json",
+      // css: 1.0's names, [a-z]+.
       "/css/.css",
+      "/css/A.css",
+      "/css/a-b.css",
+      "/css/a_b.css",
+      "/css/a0.css",
+      "/css/a.b.css",
       "/css/a/b.css",
+      "/css/a.CSS",
+      "/css/%61.css",
+      "/CSS/a.css",
+      // js at the top level: 1.0's names, [a-z]+.
       "/js/.js",
-      "/js//x.js",
+      "/js/0.js",
+      "/js/a_b.js",
+      "/js/a-b.js",
+      "/js/A.js",
+      "/js/a.b.js",
+      "/js/%2e.js",
       "/js/x.JS",
       "/js/x.js/",
-      "/fonts/a/b.woff2",
+      // js in folders: 2.0's own names, [a-z0-9-]+ in each segment.
+      "/js//x.js",
+      "/js/page//x.js",
+      "/js/page/.js",
+      "/js/Page/main.js",
+      "/js/page/Main.js",
+      "/js/page/main_x.js",
+      "/js/page/main.x.js",
+      "/js/page/%6Dain.js",
+      "/js/./main.js",
+      "/js/page/main.mjs",
+      // fonts: the one name the build writes.
+      "/fonts/.woff2",
+      "/fonts/nope.woff2",
+      "/fonts/intervariable-latin.woff2",
+      "/fonts/InterVariable-latin.woff",
+      "/fonts/a/InterVariable-latin.woff2",
+      "/fonts/InterVariable-latin.woff2/",
+      // icons: 1.0's names, [a-z0-9-]+.
       "/icons/.png",
-      "/manifest.webmanifest/",
-      "/nope",
+      "/icons/A.png",
+      "/icons/a.b.png",
+      "/icons/a_b.png",
+      "/icons/a/b.png",
+      "/icons/a.PNG",
+      "/icons/%61.png",
     ]) {
       assert.equal(routeOf(path), undefined, path);
+    }
+  });
+
+  it("Routes every page file the sources make, so that no form is narrower than the build", () => {
+    const root = join(import.meta.dirname, "..", "..");
+    const files = (folder: string): string[] =>
+      readdirSync(join(root, folder), { recursive: true, encoding: "utf8" }).map((file) =>
+        join(folder, file).split(sep).join("/"),
+      );
+    const made = [
+      ...files("page")
+        .filter((file) => /\.tsx?$/u.test(file) && !/\.test(?:-support)?\.tsx?$/u.test(file))
+        .map((file) => `/js/${file.replace(/\.tsx?$/u, ".js")}`),
+      ...files("shared")
+        .filter((file) => file.endsWith(".ts") && !/\.test(?:-support)?\.ts$/u.test(file))
+        .map((file) => `/js/${file.replace(/\.ts$/u, ".js")}`),
+      ...files("page")
+        .filter((file) => /^page\/([^/]+)\/\1\.css$/u.test(file))
+        .map((file) => `/css/${relative("page", file).split("/")[0] ?? ""}.css`),
+      ...files("page/static/icons").map((file) => `/icons/${relative("page/static/icons", file)}`),
+      "/icons/swimcoach-512.png",
+      "/js/vendor/preact.js",
+      "/js/vendor/preact-hooks.js",
+      "/js/vendor/preact-jsx-runtime.js",
+      ...files("third_party/inter")
+        .filter((file) => file.endsWith(".woff2"))
+        .map((file) => `/fonts/${relative("third_party/inter", file)}`),
+    ];
+    assert.ok(made.includes("/js/page/main.js") && made.includes("/css/frame.css") && made.length > 20);
+    for (const path of made) {
+      assert.equal(routeOf(path), "page_file", path);
     }
   });
 
@@ -308,6 +393,17 @@ describe("The page's files (api.md 3, UX-268)", () => {
 });
 
 describe("The test clock (api.md 9)", () => {
+  it("Gives the access check the real clock, never the header's time", async () => {
+    for (const testClock of [true, false]) {
+      const { accessTimes, deps } = fakes({ testClock });
+      await send(deps, "GET", STATE_PATH, { headers: { [CLOCK_HEADER]: "1000" } });
+      await send(deps, "POST", REPORT_PATH, { body: REPORT, headers: { [CLOCK_HEADER]: "2000.5" } });
+      await send(deps, "GET", "/healthz", { headers: { [CLOCK_HEADER]: "3000" } });
+      await send(deps, "GET", STATE_PATH);
+      assert.deepEqual(accessTimes, [NOW, NOW, NOW, NOW], `test clock ${String(testClock)}`);
+    }
+  });
+
   it("Turns on for exactly one value of the switch", () => {
     assert.equal(testClockOn("on"), true);
     for (const value of [undefined, "", "false", "0", "off", "true", "1", "yes", " on", "on ", "ON", "On", "on\n"]) {
