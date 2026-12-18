@@ -83,7 +83,7 @@ Every block of TypeScript in section 2 is frozen. Its first line names its file 
 **Knows:** the shapes of `contract/schemas/`, the name rules of `api.md` 4.1 (the two code point lists), the lane keys,
 the ranges, unknown fields, `needs_me` that is empty or `null`, a JSON array, and ASCII case folding (`api.md` 4.3).
 The API's date and its three paths. The server's `needs_me` sentence (`api.md` 6.4), the test clock switch's one value
-(`api.md` 9), and what makes a config file usable (`cli.md` 5).
+(`api.md` 9), what makes a config file usable (`cli.md` 5), and how long one request waits (`cli.md` 6).
 
 **MUST NOT know:** HTTP, storage, the command's flags or its words, the page. It MUST NOT use a regex `\s` or `\S`
 class (`api.md` 4.1). It MUST NOT load a JSON Schema validator at run time: the Worker cannot compile one, and the
@@ -281,10 +281,77 @@ export declare function checkReport(body: unknown): Checked<Report>;
 
 /** The stopRequest rules of report.schema.json, over a parsed JSON value. */
 export declare function checkStop(body: unknown): Checked<StopRequest>;
+
+/** The limits of api.md 4.1: the longest names in code points, the most hours, the most cards in a lane. */
+export declare const LIMITS: {
+  readonly project: 64;
+  readonly milestone: 32;
+  readonly needs_me: 200;
+  readonly hours: 168;
+  readonly lane: 999;
+};
+```
+
+```ts
+// shared/lanes.ts — face. Which lanes count as finished, and a milestone's totals, worked out from LANE_KEYS alone
+// (api.md 4.4 step 5, 6.2). The store, the metrics, the command and the carry-over all use these.
+import type { LaneKey, Lanes } from "./contract.ts";
+
+/** The lanes whose cards are finished: Ready For Review and Completed. */
+export declare const FINISHED_LANES: readonly LaneKey[];
+
+/** The cards in the finished lanes. */
+export declare function finishedOf(lanes: Lanes): number;
+
+/** The cards in every lane. */
+export declare function totalOf(lanes: Lanes): number;
+
+/** A Lanes with its keys in LANE_KEYS's order, each count from `count`. */
+export declare function lanesFrom(count: (key: LaneKey) => number): Lanes;
+```
+
+- **The lanes are named once, in `LANE_KEYS`** (localswim #0145). Code that goes over the lanes MUST go over
+  `LANE_KEYS`, and code that counts finished cards or every card MUST call `finishedOf` or `totalOf`, never add lanes
+  by hand. The only exceptions are a store migration, which is history (section 2.5), and the words and letters a
+  person reads, which `command` keeps in a table typed by `LaneKey`, so a new lane fails to compile until it has them.
+- **The limits are numbers once, in `LIMITS`.** The rules' messages and the command's help write them from it.
+
+```ts
+// shared/json.ts — face. Reading JSON that comes from outside: its bytes as text, and its objects, for the rules, the
+// config file, the command and the carry-over.
+
+/** TextDecoder is a global of Node, the Workers runtime and the browser, but not of the language. */
+const web = globalThis as unknown as {
+  readonly TextDecoder: new (
+    label: "utf-8",
+    options: { readonly fatal: true },
+  ) => { decode(bytes: Uint8Array): string };
+};
+
+/** A JSON object: not null, not an array. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The text of UTF-8 bytes, with up to two leading byte order marks dropped, as 1.0 drops them: the decoder drops one,
+ * and one more is dropped here. A third stays. Throws a TypeError when the bytes are not valid UTF-8.
+ */
+export function decodeUtf8(bytes: Uint8Array): string {
+  return new web.TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/u, "");
+}
+```
+
+```ts
+// shared/cli.ts — face. What the command's one request (cli.md 6) and the carry-over's requests share.
+
+/** How long one request waits for its answer before it gives up (cli.md 6). */
+export const TIMEOUT_MS = 15_000;
 ```
 
 ```ts
 // shared/config.ts — shared file. Reading the config file of cli.md 5, for the command and the carry-over.
+import { decodeUtf8, isRecord } from "./json.ts";
 
 /** The config file's three keys, the url's slashes at its end dropped. Unknown keys are ignored. */
 export interface CliConfig {
@@ -304,12 +371,8 @@ export type ConfigRead =
 
 const KEYS = ["url", "access_client_id", "access_client_secret"] as const;
 
-/** TextDecoder and URL are globals of Node, the Workers runtime and the browser, but not of the language. */
+/** URL is a global of Node, the Workers runtime and the browser, but not of the language. */
 const web = globalThis as unknown as {
-  readonly TextDecoder: new (
-    label: "utf-8",
-    options: { readonly fatal: true },
-  ) => { decode(bytes: Uint8Array): string };
   readonly URL: new (url: string) => { readonly protocol: string };
 };
 
@@ -329,7 +392,7 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
   }
   let text: string;
   try {
-    text = new web.TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/u, "");
+    text = decodeUtf8(bytes);
   } catch {
     return problem({ kind: "not_utf8" });
   }
@@ -339,10 +402,10 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
   } catch {
     return problem({ kind: "not_json" });
   }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     return problem({ kind: "not_object" });
   }
-  const record = value as Readonly<Record<string, unknown>>;
+  const record: Readonly<Record<string, unknown>> = value;
   const found: Record<string, string> = {};
   const missing: (keyof CliConfig)[] = [];
   for (const key of KEYS) {
@@ -377,6 +440,12 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
 }
 ```
 
+- **The 15-second timeout of `cli.md` 6 is written once, in `shared/cli.ts`** (localswim #0145). `command` and `carry`
+  each MUST import it, so the carry-over waits as long as the command does.
+- **`shared/json.ts` is the one reading of outside JSON's bytes and objects** (localswim #0145). Code of `rules`,
+  `command` and `carry` that asks whether a value is a JSON object MUST call `isRecord`, and code that reads a JSON
+  file's bytes MUST call `decodeUtf8`, which drops up to two leading byte order marks as 1.0 does. The Worker's body
+  keeps its own one mark (`api` part), as 1.0 does.
 - **`readConfig` is the one reading of the config file.** The command reads the file's bytes through `CommandIo`,
   gives `null` when it cannot, and words each problem as 1.0 does (exit 6); the carry-over reads its two files the same
   way. Neither checks the file by any other rule.
@@ -567,6 +636,32 @@ export declare class BoardStore {
   its own tables there: on `swimcoach-test`, 1.0's class did, under the plain names the store first used, and
   `CREATE TABLE IF NOT EXISTS` then kept them (localswim #0137, `docs/proofs/real-address.md`). The part's tests,
   over `node:sqlite` and in a Durable Object, run the store beside such tables and check they are left as they were.
+- **The tables have a version, and change only by a migration** (localswim #0145, `server/store/migrations.ts`). The
+  version is the one row of `sc2_schema`; nothing else of SQLite or of the object holds it, because another class can
+  share both. `MIGRATIONS[n - 1]` takes the tables from version n - 1 to n, and the store's constructor runs each
+  migration the board has not, once, in order, with the new version, as one transaction. At the latest version it
+  only reads.
+  - **A migration MUST NOT change once merged.** A change to a column, a table or an index MUST be a new migration at
+    the end, written as SQL of its own, never worked out from `LANE_KEYS` or from the store's queries; the queries are
+    written for the latest version.
+  - **Version 1 is the `sc2_` tables of localswim #0137, as `CREATE ... IF NOT EXISTS`.** Every board made before
+    versions has those tables and no `sc2_schema`, so it is a version-1 board: version 1's migration leaves its tables
+    and rows as they are, and only `sc2_schema` is added. Such a board MUST NOT be rebuilt.
+  - **A board at a version newer than the build MUST NOT be opened:** the constructor throws and writes nothing, and
+    nothing migrates down.
+  - **The deploy window.** For up to a minute after a deploy, the previous build still runs in the object (1.0's
+    `docs/planning/2.0-questions.md`, item 23), and an instance it opened before the migration keeps running its own
+    queries on the migrated tables. So a migration SHOULD leave the previous build's queries working: it adds tables,
+    or columns with a default, and MUST NOT rename or drop a table or column in the same release that stops using it.
+    The rename or drop waits for a later release.
+  - **A rollback past a migration makes every open throw** until the newer build is back, because the board is newer
+    than the build. The rollback plan of a deploy that adds a migration MUST say so.
+  - **The api part's `Board` makes its store inside `blockConcurrencyWhile` in its constructor**, before the callback's
+    first `await`, so no request reaches the object until its tables are at the build's version, and a migration that
+    throws resets the object instead of serving from half-made tables.
+  - **The part's tests prove it** over `node:sqlite` (`migrations.test.ts`: a version-1 board holding rows opens
+    unchanged; later versions run once, in order; a failure part way changes nothing; a newer board is refused; a
+    second open only reads; foreign tables are untouched) and in a real Durable Object (`durable.test.ts`).
 
 ### 2.6 `api`: the Worker
 
@@ -1184,6 +1279,10 @@ body
 | The wire format, error codes, the API date and its paths | `rules`: `shared/contract.ts` | Every part, as types; `api` and `command` for the paths |
 | A report's and a stop's validity, names, ranges, unknown fields | `rules`: `checkReport`, `checkStop` | `api` before the board; `command` before sending, so both refuse alike |
 | ASCII case folding and the milestone's key | `rules`: `asciiLower`, `milestoneKey` | `store` for identity (4.3), `metrics` for order (6.9), the page for `DisplayKey` |
+| Which lanes are finished, and a milestone's finished and total | `rules`: `finishedOf`, `totalOf` of `shared/lanes.ts` | `store` for a sample, `metrics` for the state and the trend, `command` for its success line |
+| The limits of names, hours and lanes | `rules`: `LIMITS` | The rules' own messages and the command's help |
+| The time one request waits for its answer (`cli.md` 6) | `rules`: `TIMEOUT_MS` of `shared/cli.ts` | `command` for its request, `carry` for each of its requests |
+| A JSON object, and a JSON file's text with up to two byte order marks dropped | `rules`: `isRecord`, `decodeUtf8` of `shared/json.ts` | `readConfig`, `checkReport`, `command` for a report file and the server's answers, `carry` for a state body |
 | What a report does to the board, duplicates included | `store` | `metrics` reads what it stored; `carry` sends reports and leaves the rest to it |
 | Every metric and verdict, and `feed` | `metrics` | `api` returns them; the page draws them and MUST NOT recompute them |
 | The thresholds' values | `metrics`: `THRESHOLDS` | The page reads them from `thresholds` in the body (the too-early tile's words, UX-228) |
@@ -1244,7 +1343,7 @@ README sends a reader for the local service.
 ```text
 bin/                    swimcoach, swimcoach.cmd                                   command
 command/                runCommand, main.ts                                        command
-shared/                 contract.ts, config.ts, report-rules.ts                    rules
+shared/                 contract.ts, config.ts, report-rules.ts, lanes.ts, json.ts, cli.ts  rules
 server/records.ts       the stored records' types                                  store and metrics
 server/metrics/         the math and the verdicts                                  metrics
 server/access/          the sign-in check                                          access

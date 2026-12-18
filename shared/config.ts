@@ -1,4 +1,5 @@
 // shared/config.ts — shared file. Reading the config file of cli.md 5, for the command and the carry-over.
+import { decodeUtf8, isRecord } from "./json.ts";
 
 /** The config file's three keys, the url's slashes at its end dropped. Unknown keys are ignored. */
 export interface CliConfig {
@@ -18,12 +19,8 @@ export type ConfigRead =
 
 const KEYS = ["url", "access_client_id", "access_client_secret"] as const;
 
-/** TextDecoder and URL are globals of Node, the Workers runtime and the browser, but not of the language. */
+/** URL is a global of Node, the Workers runtime and the browser, but not of the language. */
 const web = globalThis as unknown as {
-  readonly TextDecoder: new (
-    label: "utf-8",
-    options: { readonly fatal: true },
-  ) => { decode(bytes: Uint8Array): string };
   readonly URL: new (url: string) => { readonly protocol: string };
 };
 
@@ -43,7 +40,7 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
   }
   let text: string;
   try {
-    text = new web.TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/u, "");
+    text = decodeUtf8(bytes);
   } catch {
     return problem({ kind: "not_utf8" });
   }
@@ -53,10 +50,10 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
   } catch {
     return problem({ kind: "not_json" });
   }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     return problem({ kind: "not_object" });
   }
-  const record = value as Readonly<Record<string, unknown>>;
+  const record: Readonly<Record<string, unknown>> = value;
   const found: Record<string, string> = {};
   const missing: (keyof CliConfig)[] = [];
   for (const key of KEYS) {
