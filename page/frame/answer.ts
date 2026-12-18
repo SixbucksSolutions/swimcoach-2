@@ -3,7 +3,7 @@
 // A body is read whole or not at all: one milestone the page cannot read fails the whole poll, so that no project
 // vanishes while the box says LIVE. Every field the page draws from is checked for its kind and, where it is one of
 // a list, for its value. A field the page does not know is passed over.
-import type { StateBody } from "../../shared/contract.ts";
+import type { Metrics, Milestone, StateBody, Thresholds, Trend } from "../../shared/contract.ts";
 import { LANE_KEYS } from "../../shared/contract.ts";
 
 /** What the frame does with the answer to one poll. */
@@ -70,27 +70,78 @@ const REASONS = [
 ];
 const BINS = ["sharp_up", "up", "flat", "down", "sharp_down"];
 const CALLS = ["on_time", "toss_up", "running_late"];
-const THRESHOLDS = [
-  "stale_minutes",
-  "stall_minutes",
-  "trend_minutes",
-  "min_history_minutes",
-  "min_block_used",
-  "min_stories_for_rtr",
-];
-const TREND_NUMBERS = ["delta", "minutes", "recent_done", "to_go"];
-const TREND_NULLABLE = ["pace", "proj", "finish"];
-const MILESTONE_NUMBERS = [
-  "active_hours",
-  "cap_hours",
-  "first_report_at",
-  "updated_at",
-  "last_move_at",
-  "active_minutes_since_move",
-  "finished",
-  "total",
-];
-const METRIC_NULLABLE = ["work", "rtr", "projection_hours", "chance_on_time"];
+
+/** How a field is read: a number, a number or null, or by a check of its own. */
+type Kind<V> = [V] extends [number] ? "number" : [V] extends [number | null] ? "nullable" : "own";
+
+/**
+ * Every field of a wire type, with how it is read. The compiler holds it to the type in shared/contract.ts: a field
+ * added there, or one whose type changes, does not compile until it is listed here as what it is.
+ */
+type Kinds<T> = { readonly [K in keyof T]-?: Kind<T[K]> };
+
+/** The fields of `kinds` that are read as `kind`. */
+function fieldsOf<T>(kinds: Kinds<T>, kind: "number" | "nullable"): readonly string[] {
+  return Object.keys(kinds).filter((key) => kinds[key as keyof T] === kind);
+}
+
+const THRESHOLD_KINDS: Kinds<Thresholds> = {
+  stale_minutes: "number",
+  stall_minutes: "number",
+  trend_minutes: "number",
+  min_history_minutes: "number",
+  min_block_used: "number",
+  min_stories_for_rtr: "number",
+};
+const TREND_KINDS: Kinds<Trend> = {
+  delta: "number",
+  minutes: "number",
+  pace: "nullable",
+  proj: "nullable",
+  finish: "nullable",
+  recent_done: "number",
+  to_go: "number",
+};
+const METRIC_KINDS: Kinds<Metrics> = {
+  work: "nullable",
+  clock: "number",
+  rtr: "nullable",
+  too_early: "own",
+  trend: "own",
+  trend_bin: "own",
+  projection_hours: "nullable",
+  chance_on_time: "nullable",
+  call: "own",
+};
+const MILESTONE_KINDS: Kinds<Milestone> = {
+  project: "own",
+  milestone: "own",
+  agent: "own",
+  active_hours: "number",
+  cap_hours: "number",
+  lanes: "own",
+  needs_me: "own",
+  first_report_at: "number",
+  updated_at: "number",
+  last_move_at: "number",
+  active_minutes_since_move: "number",
+  finished: "number",
+  total: "number",
+  stale: "own",
+  stalled: "own",
+  mode: "own",
+  color: "own",
+  reason: "own",
+  metrics: "own",
+  spark: "own",
+};
+
+const THRESHOLDS = fieldsOf(THRESHOLD_KINDS, "number");
+const TREND_NUMBERS = fieldsOf(TREND_KINDS, "number");
+const TREND_NULLABLE = fieldsOf(TREND_KINDS, "nullable");
+const METRIC_NUMBERS = fieldsOf(METRIC_KINDS, "number");
+const METRIC_NULLABLE = fieldsOf(METRIC_KINDS, "nullable");
+const MILESTONE_NUMBERS = fieldsOf(MILESTONE_KINDS, "number");
 
 function isObject(value: unknown): value is Json {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -131,7 +182,7 @@ function readMetrics(metrics: unknown): boolean {
     return false;
   }
   return (
-    isNumber(metrics.clock) &&
+    METRIC_NUMBERS.every((key) => isNumber(metrics[key])) &&
     typeof metrics.too_early === "boolean" &&
     METRIC_NULLABLE.every((key) => isNullableNumber(metrics[key])) &&
     readTrend(metrics.trend) &&
