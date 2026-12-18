@@ -1,7 +1,9 @@
-// The shared words of page/kit/words.ts (UX-194, UX-259, UX-260, UX-261, UX-282).
+// The shared words of page/kit/words.ts (UX-031, UX-194, UX-259, UX-260, UX-261, UX-273, UX-282; api.md 6.2, 6.6).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { binWords, fmtCap, fmtDuration, fmtHours, fmtMinutes, fmtTime } from "./words.ts";
+import { readFileSync } from "node:fs";
+import type { Milestone, StateBody } from "../../shared/contract.ts";
+import { binWords, fmtCap, fmtDuration, fmtHours, fmtMinutes, fmtTime, reasonWords, titleOf } from "./words.ts";
 
 /** Epoch seconds of a local time on 2026-11-14. */
 function at(hour: number, minute: number): number {
@@ -80,5 +82,34 @@ describe("binWords", () => {
       (["sharp_up", "up", "flat", "down", "sharp_down"] as const).map(binWords),
       ["Sharp up", "Up", "Flat", "Down", "Sharp down"],
     );
+  });
+});
+
+describe("titleOf", () => {
+  it("reads the project, a space, the milestone", () => {
+    assert.equal(titleOf({ project: "FGA", milestone: "T04" }), "FGA T04");
+    assert.equal(titleOf({ project: "localswim V2", milestone: "T06" }), "localswim V2 T06");
+  });
+});
+
+describe("reasonWords", () => {
+  const url = new URL("../../contract/schemas/examples/state.afternoon.json", import.meta.url);
+  const body = JSON.parse(readFileSync(url, "utf8")) as StateBody;
+  const first = body.milestones[0];
+  assert.ok(first !== undefined);
+  const m: Milestone = { ...first, updated_at: body.now - 1800, active_minutes_since_move: 52 };
+  it("names every reason but needs_terry in api.md 6.6's words", () => {
+    assert.equal(reasonWords("done", m, body.now), "Done");
+    assert.equal(reasonWords("silent", m, body.now), "Agent silent for 30m");
+    assert.equal(reasonWords("running_late", m, body.now), "Running late");
+    assert.equal(reasonWords("over_budget", m, body.now), "Over budget");
+    assert.equal(reasonWords("stalled", m, body.now), "No move in 52m of work");
+    assert.equal(reasonWords("toss_up", m, body.now), "Toss-up");
+    assert.equal(reasonWords("too_early", m, body.now), "Too early to call");
+    assert.equal(reasonWords("on_time", m, body.now), "On time");
+    assert.equal(reasonWords("under_budget", m, body.now), "Under budget");
+  });
+  it("counts a silent agent's age by the page's clock, an hour on as 1h 05m", () => {
+    assert.equal(reasonWords("silent", m, body.now + 35 * 60), "Agent silent for 1h 05m");
   });
 });

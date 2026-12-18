@@ -6,10 +6,9 @@
 // of a red display, which shows the call the milestone would have without its ask, where the server gives only
 // `needs_terry` (UX-249).
 import type { Color, LaneKey, Milestone, Reason, Thresholds, TrendBin } from "../../shared/contract.ts";
-import { binWords, fmtCap, fmtDuration, fmtHours, fmtMinutes, fmtTime } from "../kit/words.ts";
+import { binWords, fmtCap, fmtDuration, fmtHours, fmtMinutes, fmtTime, reasonWords } from "../kit/words.ts";
 
 const PERCENT = 100;
-const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 /** U+2212, the minus sign of a falling RTR trend (UX-258). */
 const MINUS = String.fromCharCode(0x2212);
@@ -81,32 +80,6 @@ export function callReason(m: Milestone): CallReason {
     return redCall(m);
   }
   return m.reason;
-}
-
-/** The words for each reason (api.md 6.6; UX-273 for the budgets). */
-export function reasonWords(reason: CallReason, m: Milestone, now: number): string {
-  switch (reason) {
-    case "done":
-      return "Done";
-    case "silent":
-      return `Agent silent for ${silentFor(m, now)}`;
-    case "running_late":
-      return "Running late";
-    case "over_budget":
-      return "Over budget";
-    case "stalled":
-      return `No move in ${fmtDuration(m.active_minutes_since_move * SECONDS_PER_MINUTE)} of work`;
-    case "toss_up":
-      return "Toss-up";
-    case "too_early":
-      return "Too early to call";
-    case "on_time":
-      return "On time";
-    case "under_budget":
-      return "Under budget";
-    default:
-      return reason satisfies never;
-  }
 }
 
 /** The call in the hero: the words of the server's reason, or of a red display's call (UX-249). */

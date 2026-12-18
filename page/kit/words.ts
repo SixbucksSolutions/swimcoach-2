@@ -1,5 +1,5 @@
 // page/kit/words.ts — face. The words more than one part writes. Pure, so Node tests it as it is.
-import type { TrendBin } from "../../shared/contract.ts";
+import type { Milestone, Reason, TrendBin } from "../../shared/contract.ts";
 
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
@@ -64,4 +64,36 @@ export function fmtCap(hours: number): string {
 /** "Sharp up", "Up", "Flat", "Down", "Sharp down" (UX-260). */
 export function binWords(bin: TrendBin): string {
   return BIN_WORDS[bin];
+}
+/** A milestone's title: the project, a space, the milestone (UX-031, api.md 6.2). */
+export function titleOf(milestone: Pick<Milestone, "project" | "milestone">): string {
+  return `${milestone.project} ${milestone.milestone}`;
+}
+/**
+ * The words for a reason but needs_terry, which a Card and a project's hero both write (api.md 6.6; UX-273 for the
+ * budgets). `now` is the page's clock, for a silent agent's age.
+ */
+export function reasonWords(reason: Exclude<Reason, "needs_terry">, milestone: Milestone, now: number): string {
+  switch (reason) {
+    case "done":
+      return "Done";
+    case "silent":
+      return `Agent silent for ${fmtDuration(now - milestone.updated_at)}`;
+    case "running_late":
+      return "Running late";
+    case "over_budget":
+      return "Over budget";
+    case "stalled":
+      return `No move in ${fmtDuration(milestone.active_minutes_since_move * SECONDS_PER_MINUTE)} of work`;
+    case "toss_up":
+      return "Toss-up";
+    case "too_early":
+      return "Too early to call";
+    case "on_time":
+      return "On time";
+    case "under_budget":
+      return "Under budget";
+    default:
+      return reason satisfies never;
+  }
 }

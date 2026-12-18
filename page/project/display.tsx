@@ -6,6 +6,7 @@
 import type { VNode } from "preact";
 import { OVERVIEW } from "../frame/api.ts";
 import { Hand } from "../kit/hand.tsx";
+import { titleOf } from "../kit/words.ts";
 import type { ProjectProps } from "./api.ts";
 import {
   barsOf,
@@ -138,7 +139,7 @@ export function Display(props: ProjectProps): VNode {
       <button type="button" class="back" onClick={() => void page.go(OVERVIEW)}>
         ‹ All projects
       </button>
-      <h2>{`${m.project} ${m.milestone}`}</h2>
+      <h2>{titleOf(m)}</h2>
       <HeroPart hero={hero} tone={tone} />
       {flags.ask === null ? null : (
         <div class="flag me">
