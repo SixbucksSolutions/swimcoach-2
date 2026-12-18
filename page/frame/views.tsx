@@ -20,14 +20,17 @@ export interface Parts {
   readonly ProjectDisplay: ComponentType<ProjectProps>;
 }
 
-/** The mark and the wordmark, each a tap home; the waiting health box; and the bell. */
+/**
+ * The mark and the wordmark; the waiting health box; and the bell. A tap anywhere on the h1 goes home: on the mark,
+ * the wordmark, or the gap between them, as a click there does on 1.0 (measured, localswim #0147).
+ */
 export function StatusLine(props: { readonly Bell: Alerts["Bell"]; readonly home: () => void }): JSX.Element {
   const { Bell, home } = props;
   return (
     <>
-      <h1>
-        <span id="brand" onClick={home} />
-        <span class="word" onClick={home}>
+      <h1 onClick={home}>
+        <span id="brand" />
+        <span class="word">
           swim<span>coach</span>
         </span>
       </h1>
