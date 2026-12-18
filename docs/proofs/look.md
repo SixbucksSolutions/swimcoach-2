@@ -120,10 +120,14 @@ of its renders in `design/v1-reference/`, nothing else. Anyone MAY redo it with 
 - **The clapper's sag:** the clapper is an arc below the chord at y = 21 units, between ends at x = 10.3 and 13.7, a
   half chord h = 1.7, the same ends as main's: the caps' outer columns are the same in both renders. Its lowest point
   is at x = 12 units, the pixel edge between device columns 1112 and 1113. Over those two columns, from y = 19 to 24
-  units, the coverage-weighted mean of the pixels' centers is the stroke's center line. In 1.0's render it is at y =
-  21.972 units, a sag s = 0.972 below the chord, and the stroke is 2.901 units thick there.
-- **The control:** the same step on main's render at `d335e32`, whose clapper is a radius of 2 units, so a true sag of
-  2 - sqrt(4 - 1.7^2) = 0.946, reads 0.899. The method reads 0.047 low. So 1.0's sag is about 0.972 + 0.047 = 1.019.
+  units, the coverage-weighted mean of the pixels' centers is the stroke's center line. In 1.0's `overview-bell-on`
+  on the phone it is at y = 21.972 units, a sag s = 0.972 below the chord, and the stroke is 2.901 units thick there:
+  the summed coverage of the two columns over two, in units. That thickness is the on bell's: 2.0 draws the bell with
+  a `stroke-width` of 2.8 (`page/alerts/alerts.css:42`) and the off bell with 2.2, so it was read from
+  `overview-bell-on`.
+- **The control:** the same step on main's `overview-bell-on` at `d335e32`, whose clapper is a radius of 2 units, so
+  a true sag of 2 - sqrt(4 - 1.7^2) = 0.946, reads 0.899. The method reads 0.047 low. So 1.0's sag is about 0.972 +
+  0.047 = 1.019.
 - **The clapper's radius:** r = (h^2 + s^2) / (2 s) = (2.89 + 1.038) / 2.038 = 1.93 units, measured. Uncorrected it
   would be 1.973, and main's 2.057.
 - **The clapper's fit:** each candidate was drawn by WebKit at the phone's scale and compared with 1.0's render in
@@ -131,12 +135,27 @@ of its renders in `design/v1-reference/`, nothing else. Anyone MAY redo it with 
   the chord's y in {20.95, 21, 21.05}, only h 1.7, r 1.94 and y 21 differs by 0 pixels. The next best differ by 25 (r
   1.94 with y 20.95 or 21.05), then 34 (h 1.72, r 1.97). So the radius is 1.94, within the measurement's 0.01.
 - **The slash's ends:** along its center line, the diagonal x = y, coverage sampled every 0.01 unit with bilinear
-  interpolation reaches one half at the round caps' tips. In 1.0's `overview-bell-off` that is at 2.26 and 21.74 units
-  on each axis. A cap's tip is half the 2.2-unit stroke beyond its end, 1.1 / sqrt(2) = 0.778 on each axis, so the
-  ends are at 3.04 and 20.96. The control, main's slash from 2 to 22, reads 2.05 and 21.95, 0.05 in from each end. So
-  1.0's slash runs from about 2.99 to 21.01 units.
+  interpolation reaches one half at the round caps' tips. In 1.0's `overview-bell-off` on the phone that is at 2.26
+  and 21.74 units on each axis. A cap's tip is half the stroke beyond its end, 1.1 / sqrt(2) = 0.778 on each axis, so
+  the ends are at 3.04 and 20.96. The stroke's 2.2 units is 2.0's own value, the off bell's `stroke-width` in
+  `page/alerts/alerts.css:48`, not a measurement of 1.0; the slash's fit, below, drawn with that stroke and differing by
+  0 pixels, confirms it. The control, main's slash from 2 to 22, has its tips at 1.27 and 22.73, so its ends, corrected
+  for the caps in the same way, read 2.05 and 21.95, 0.05 in from each true end. So 1.0's slash runs from about 2.99 to
+  21.01 units.
 - **The slash's fit:** ends swept around 3 and 21 on each axis, alone and together, put (3, 3) to (21, 21) best, with 0
   pixels differing.
+- **The scripts are not kept.** They were scratch files of #0147's session. To rewrite them:
+  - *The coverage script* decodes a render with `tools/look-diff/png.ts`, turns each device pixel into coverage as
+    above, and does the two measurements above in the grid above: the clapper's two columns from y = 19 to 24 units
+    in `overview-bell-on`, and the slash's center line in `overview-bell-off`, from 0.5 units in for its start and
+    from 23.5 units in for its end, stepping 0.01 unit until coverage reaches one half.
+  - *The fit script* writes one page of candidate bells, each a `<button>` with the off or on look's class and an
+    `<svg viewBox="0 0 24 24">` of the candidate's paths, styled with 2.0's `page/alerts/alerts.css` and the page's
+    colors, placed at whole CSS px 40 px apart. It shoots the page in WebKit at the phone's viewport, 402 wide, and 3
+    device px a CSS px. For each candidate it counts the device pixels whose color differs from 1.0's render, over the
+    square from 6 to 28 CSS px inside the candidate's place, against the same square of the bell's place in 1.0's
+    render, whose top left is at CSS (354, 10). A candidate's count could change by a few pixels with its place on the
+    page, so the fit only ranks candidates, and the real page, below, is the proof.
 - **The result, on the real page:** `dev/webkit-slot.sh node acceptance/ui/reference.ts --local dist/page --out
   <folder> --only bell`, then `tools/look-diff`. The bell's pixels went from 44 on and 103 off on the phone, and 34
   on and 123 off on the iPad, to 0 on all four. Across all 58 renders the bell differed by 2,356 pixels, and now by
