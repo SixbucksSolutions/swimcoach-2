@@ -34,8 +34,14 @@ shows it: on 2026-12-18 at 9:20am EST, the clock-free tier passed 41 of 41 with 
 **So the deploy adds `--var SWIMCOACH_TEST_CLOCK:off`.** It changes no file and deploys the same build. 2.0 turns the
 test clock on only for the exact value `on`, and every other value means production's behavior (`api.md` 9), so
 `swimcoach-test` then answers as production does. The 41 cases are the ones that MAY run against production, so they
-run here as they would there. Step 5 checks that the switch is off before the suite runs. Turn 5 deploys from the file
-as it stands, which turns the test clock back on.
+run here as they would there. Step 5 checks that the switch is off before the suite runs. The architect agreed to
+this on 2026-12-18.
+
+**The flag is a one-off, for this run alone.** No later deploy SHOULD pass it. Once this run has deployed, the live
+version record of `swimcoach-test` differs from `wrangler.jsonc`'s `env.test` in **one var, `SWIMCOACH_TEST_CLOCK`**:
+`off` in the record, `on` in the file. That difference comes from this run. It is not drift. The next deploy from
+the file, turn 5's (#0139), puts `on` back. [The next check against the live record](#the-next-check-against-the-live-record)
+says what that check expects.
 
 ## The rules of this run
 
@@ -105,7 +111,8 @@ type "%REC%\2-status.txt"
 
 - **Exactly one version MUST be at 100%.** If two are, a gradual deployment is under way: stop and report it.
 - Set `BEFORE` to that version's ID, by hand from the output. It is the version step 4 replaces, and the one
-  [Putting 1.0 back](#putting-10-back) restores:
+  [Putting 1.0 back](#putting-10-back) restores. `2-status.txt` keeps it in the keeper's records, so it can be
+  found again if the window closes:
 
 ```bat
 set "BEFORE=<the version ID at 100%>"
@@ -183,6 +190,8 @@ type "%REC%\4-new-version.json"
 - Expected: `script_runtime.exports` unchanged from step 3, the same `BOARD`, `ASSETS`, `ACCESS_TEAM_DOMAIN` and
   `ACCESS_AUD` bindings, `SWIMCOACH_TEST_CLOCK` `off`, and `compatibility_date` `2026-12-16`. Anything else is a
   failure: go to [Putting 1.0 back](#putting-10-back).
+- **`off` is the one difference from `env.test` this record MUST show**, and it is this run's flag, not drift
+  ([Why the test clock is off for this run](#why-the-test-clock-is-off-for-this-run)).
 
 ## 5. Check that 2.0 answers, with the test clock off
 
@@ -267,10 +276,36 @@ finished page there from `wrangler.jsonc` as it stands, over this one, which tur
 **After a failure, 1.0 is back at `%BEFORE%`**, and `swimcoach-test` is as it was before step 4, except for 2.0's
 board object, which holds at most what the suite wrote before it stopped.
 
+## The next check against the live record
+
+**After a pass, the next deploy to `swimcoach-test` MUST still check `env.test` against the live version record
+first** (design 4.2), as step 3 does. Turn 5's (#0139) is expected to be that deploy. It MUST expect exactly one
+difference, which this run made:
+
+| What | The live record shows | `env.test` says | Then |
+| --- | --- | --- | --- |
+| `SWIMCOACH_TEST_CLOCK` | `off` | `on` | Expected. The deploy from the file puts `on` back, and its new version record MUST show `on` |
+
+Every other row of step 3's table MUST match as it did in this run, with `compatibility_date` `2026-12-16` in the
+record. **Any other difference is drift.** Stop, and tell the architect. If the run failed and 1.0 was put back, step
+3's table applies as it stands.
+
 ## Putting 1.0 back
 
-**Only `swimcoach-test` is involved, so nothing here is urgent enough to improvise.** Take these in order, and stop at
-the first after which `deployments status` shows `%BEFORE%` alone at 100%:
+**Only `swimcoach-test` is involved, so nothing here is urgent enough to improvise.**
+
+**First, find the version that was live before step 4.** It is in the keeper's own output, and this document does
+not name it:
+
+- **In the same window**, it is `%BEFORE%`, set in step 2. Check with `echo Before: %BEFORE%`.
+- **Otherwise, it is in `%REC%\2-status.txt`**, written by step 2 before anything changed: the one version shown
+  there at 100%. Run `type "%REC%\2-status.txt"`, then `set "BEFORE=<that version ID>"`.
+- **If `2-status.txt` is lost**, run `%WR% versions list --name swimcoach-test`. The version this run deployed carries
+  the message `localswim 0137: 2.0 at a real address`. `BEFORE` is the version listed just before it, which the swap
+  proof's rollback left with the message `swap proof 0119: back to 1.0`. If the list does not show both messages, stop
+  and ask the architect. **MUST NOT guess.**
+
+Then take these steps in order, and stop at the first after which `deployments status` shows `%BEFORE%` alone at 100%:
 
 1. Roll back to the version step 2 recorded. **`%BEFORE%` MUST be set**: a rollback with no version rolls back one
    version, which is not necessarily 1.0's. If `echo` prints `Before: %BEFORE%`, it is not set: set it again from
