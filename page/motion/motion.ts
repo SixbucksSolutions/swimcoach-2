@@ -34,18 +34,14 @@ function num(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function titleOf(card: Element): HTMLElement | null {
-  return card.querySelector<HTMLElement>(".nm > b");
-}
-
-function fontOf(card: Element): number {
-  const title = titleOf(card);
+/** The computed font size of a Card's Title line, or 0 where there is none. */
+function fontOf(title: Element | null): number {
   return title === null ? 0 : num(getComputedStyle(title).fontSize);
 }
 
-function paintedOf(element: Element, box: DOMRect): Painted {
-  const rect = element.getBoundingClientRect();
-  return { top: rect.top - box.top, left: rect.left - box.left, height: rect.height, font: fontOf(element) };
+function paintedOf(card: Element, title: Element | null, box: DOMRect): Painted {
+  const rect = card.getBoundingClientRect();
+  return { top: rect.top - box.top, left: rect.left - box.left, height: rect.height, font: fontOf(title) };
 }
 
 /** The plan's keyframes as the browser takes them. */
@@ -59,13 +55,6 @@ function viewOf(): string {
 
 function closed(gate: MotionGate): boolean {
   return gate.firstRender || gate.reduced || gate.hidden || !gate.onOverview;
-}
-
-/** The overview's display: the section that holds its cards. */
-function overviewSection(dom: OverviewDom): HTMLElement | null {
-  const inner = dom.cards ?? dom.doneBar;
-  const section = inner?.closest("section") ?? dom.pages.firstElementChild;
-  return section instanceof HTMLElement ? section : null;
 }
 
 export function createOverviewMotion(): OverviewMotion {
@@ -158,8 +147,7 @@ export function createOverviewMotion(): OverviewMotion {
       if (move.on === "card") {
         element = at.card(move.key);
       } else if (move.on === "title") {
-        const card = at.card(move.key);
-        element = card === null ? null : titleOf(card);
+        element = at.title(move.key);
       } else if (move.on === "bar") {
         element = at.doneBar;
       } else {
@@ -198,7 +186,7 @@ export function createOverviewMotion(): OverviewMotion {
     for (const item of next.model.items) {
       const card = at.card(item.key);
       if (card !== null) {
-        restFont.set(item.key, fontOf(card));
+        restFont.set(item.key, fontOf(at.title(item.key)));
         if (!before.has(item.key)) {
           arrivalWidth.set(item.key, card.getBoundingClientRect().width);
         }
@@ -263,7 +251,7 @@ export function createOverviewMotion(): OverviewMotion {
           font: 0,
         },
         waits: waits[index] ?? null,
-        restFont: card === null ? 0 : fontOf(card),
+        restFont: card === null ? 0 : fontOf(at.title(item.key)),
       };
     });
     apply(planRefit(cards, change.next.geometry));
@@ -272,7 +260,7 @@ export function createOverviewMotion(): OverviewMotion {
   /** The card area's top edge glides from where it is painted to where the warning line now puts it (UX-235). */
   function glideArea(by: number, at: OverviewDom): void {
     const { pages, warn } = at;
-    const section = overviewSection(at);
+    const { section } = at;
     const painted = num(getComputedStyle(pages).marginTop);
     landArea();
     const from = painted - num(getComputedStyle(pages).marginTop) - by;
@@ -314,7 +302,7 @@ export function createOverviewMotion(): OverviewMotion {
   }
 
   function watchScroll(at: OverviewDom): void {
-    const section = overviewSection(at);
+    const { section } = at;
     if (section === null || scrolls.has(section)) {
       return;
     }
@@ -371,7 +359,7 @@ export function createOverviewMotion(): OverviewMotion {
         for (const item of shown.model.items) {
           const card = at.card(item.key);
           if (card !== null) {
-            painted.set(item.key, paintedOf(card, box));
+            painted.set(item.key, paintedOf(card, at.title(item.key), box));
           }
         }
       }
