@@ -238,7 +238,7 @@ section.page > .back {
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
-  transform: translateY(-50%);
+  margin-top: -5.5px;
 }
 
 .back ~ .chart span.one {
