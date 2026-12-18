@@ -9,7 +9,10 @@ RFC 2119 keywords; the capitals are load-bearing.
 
 ## The answer
 
-**Not run yet.** [The keeper's run](#the-keepers-run) is filled in from the keeper's output once it has run.
+**Not proven yet.** The first run, at commit `51d9b33` on 2026-12-18 from 9:30am to 9:38am EST, passed steps 0 to 4
+as written, and failed step 5: `State: 500; with the test clock header: 400`. 1.0 was put back by this document, and
+step 6 did not run. [The keeper's run](#the-keepers-run) says more. The steps now watch the Worker's log (step 3a)
+and give the board's Durable Object up to 5 minutes after the deploy (step 5), and the next run is to come.
 
 ## What it proves
 
@@ -194,6 +197,32 @@ node -e "const fs=process.getBuiltinModule('fs');const w=JSON.parse(fs.readFileS
 - **`findstr` MUST print nothing.** A `no live exports entry` warning means Wrangler does not see `Board`'s export,
   and a deploy without it is reconciled "against an empty config" (the swap proof): stop and report it.
 
+## 3a. Watch the Worker's log, in a second window
+
+After step 3 has passed, and just before step 4, open a second cmd window and start the log. Leave it running until
+step 6 has ended, or until [Putting 1.0 back](#putting-10-back) has run:
+
+```bat
+set "CLONE=%TEMP%\swimcoach-2-0137"
+set "REC=%TEMP%\swimcoach-2-0137-records"
+set "WRANGLER_HIDE_BANNER=true"
+cd /d "%CLONE%"
+set "WR=pwsh -NoProfile -ExecutionPolicy Bypass -File C:\Projects\swimcoach\scripts\wrangler.ps1"
+%WR% tail --name swimcoach-test --format pretty >> "%REC%\tail.txt" 2>&1
+```
+
+- It runs through the same wrapper, from `%CLONE%`, as every `%WR%` line does. It writes one entry per request to
+  `tail.txt`, with what the Worker logged and any exception. 2.0 logs the cause of every `500` there, after
+  `The request failed unexpectedly.` (`server/worker/handle.ts`), and never in the answer's body. Its first run here,
+  on 2026-12-18, logged that line with a stack and no message, so this log is how the next run sees the error whole.
+- **If the tail ends by itself**, at the deploy or later, run the same `%WR% tail` line again at once in that window.
+  `>>` adds to the file, so nothing is lost. Write down the time it ended.
+- End it with Ctrl+C in that window when the run is over, then run `type "%REC%\tail.txt"` there.
+- **Before any of it is sent, remove from it:** the address of every request, and any version ID, account ID, Ray ID
+  or other identifier, writing `<removed>` in each place. Nothing else in it is secret: 2.0 logs no header and no
+  body. If a line shows anything that looks like a token or a secret, MUST NOT send that line, and tell the architect
+  that it was there.
+
 ## 4. Deploy 2.0 to `swimcoach-test`
 
 ```bat
@@ -247,7 +276,13 @@ Host is swimcoach-test: true
 State: 200; with the test clock header: 400
 ```
 
-- If the first status is still `404`, 1.0 is still answering: wait 30 seconds and run the probe again, up to 3 times.
+- **If the first status is `404` or `500`, wait 30 seconds with `timeout /t 30 /nobreak`, and run the probe again, up
+  to 10 times: 5 minutes in all**, as long as Wrangler's longest deferred update of a Durable Object's code. `404` is
+  1.0 still answering. `500` is the Worker failing: 2.0's first run here got one 19 seconds after the deploy, from
+  its call into the board's Durable Object, which MAY still have been running 1.0's code. **Report every probe line
+  with the time it ran**, in `h:mmam` form.
+- **If it is still not `State: 200; with the test clock header: 400` after 5 minutes, that is a failure:** keep the
+  log of step 3a running, and go to [Putting 1.0 back](#putting-10-back).
 - `with the test clock header: 200` means the switch is on, and API-080 would fail: go to
   [Putting 1.0 back](#putting-10-back).
 - A `302`, `401` or `403` means Access, or 2.0's check of its assertion, refused the token: keep the output, go to
@@ -295,6 +330,9 @@ Send the architect, as text, with every address and version ID removed:
 - The probe's lines from step 2 and step 5.
 - The whole of `3-dry-run.txt`, `4-deploy.txt`, `2-status.txt`, `4-status.txt` and `6-api-clock-free.txt`, and the
   `wrangler exit` and `suite exit` lines.
+- From `tail.txt`, with what step 3a says removed: every entry with a `500`, an exception, an error or
+  `The request failed unexpectedly.`, whole; the time of each time the tail ended by itself; and how many entries
+  there are in all.
 - Any step that did not do what this document expects, and what was done about it, with
   [Putting 1.0 back](#putting-10-back)'s output if it ran.
 
@@ -385,5 +423,23 @@ Then run step 2's probe once more. Expected: `State:` the same status as in step
 across another Worker's deploy is allowed, and that 1.0's board comes back as it was.
 
 ## The keeper's run
+
+### Run 1: failed at step 5, and 1.0 put back
+
+At commit `51d9b33`, on 2026-12-18, from 9:30am to 9:38am EST, as the architect relayed it:
+
+- **Steps 0 to 4 passed as written.** The check of step 3 and step 4 printed `ACCESS_AUD deployed: env.test` both
+  times, the deploy's output said `Uploaded swimcoach-test`, its status carried the whole message, and the new
+  version's record showed `SWIMCOACH_TEST_CLOCK` `off` and `compatibility_date` `2026-12-16`.
+- **Step 5 failed:** `State: 500; with the test clock header: 400`. So Access, 2.0's check of its assertion, the
+  route and the test clock switch all answered as they should, and the failure was in reading the board.
+- **The Worker's log** held one error from 2.0, from the `GET` of the state 19 seconds after the deploy (9:36:46am),
+  `500` in 371 ms: `The request failed unexpectedly.`, with only this stack and no error class or message:
+  `at async Object.state` / `at async pipeline` / `at async handleRequest`. The throw came out of the Worker's call
+  into the board's Durable Object. The log cannot tell an object still running 1.0's code from a fault in 2.0's.
+- **1.0 was put back** by [Putting 1.0 back](#putting-10-back), and step 2's probe then read as it did before the
+  deploy. Step 6 did not run.
+
+### Run 2
 
 **Not run yet.** The keeper's output goes here, with every address and identifier removed, in this pull request.
