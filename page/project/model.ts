@@ -2,10 +2,11 @@
 // it as it is. RFC 2119 keywords; the capitals are load-bearing.
 //
 // Every verdict comes from the server (api.md 6): this module only puts the server's `reason`, `color` and numbers into
-// words and places, and MUST NOT work a verdict out again. The one rule it applies itself is api.md 6.6's for the hero
+// words and places, and MUST NOT work a verdict out again. The one rule it reads itself is api.md 6.6's for the hero
 // of a red display, which shows the call the milestone would have without its ask, where the server gives only
-// `needs_terry` (UX-249).
+// `needs_terry` (UX-249); it reads it through `verdict` of `shared/verdict.ts`, the server's own.
 import type { Color, LaneKey, Milestone, Reason, Thresholds, TrendBin } from "../../shared/contract.ts";
+import { verdict } from "../../shared/verdict.ts";
 import { binWords, fmtCap, fmtDuration, fmtHours, fmtMinutes, fmtTime, reasonWords } from "../kit/words.ts";
 
 const PERCENT = 100;
@@ -40,38 +41,21 @@ export type CallReason = Exclude<Reason, "needs_terry">;
 
 /**
  * The reason a red display's hero gives: the first row after `needs_terry` in api.md 6.6's table that the milestone
- * matches. The server gives only `needs_terry` for a red milestone, and the table says the hero shows this call
- * (UX-249), so this is the one place the page reads the table's rows. Every other display gives the server's reason.
- *
- * This walks the rows that `verdict` in `server/metrics/state.ts` walks, a second copy of one rule (2.0's code review,
- * fable 10). The copy is forced by the wire format and stays: the state body carries one reason per milestone, and for
- * a red one that is `needs_terry`, so the page has no other way to the call. A change to the table's order MUST be
- * made in both.
+ * matches (UX-249). The server gives only `needs_terry` for a red milestone, and the state body carries one reason, so
+ * the page asks the server's own table, `verdict`, for the milestone as the state body holds it, without its ask. A red
+ * milestone is never done, since done is the table's first row.
  */
 function redCall(m: Milestone): CallReason {
-  const ratio = m.mode === "ratio";
-  if (m.stale) {
-    return "silent";
-  }
-  if (ratio && m.metrics.call === "running_late") {
-    return "running_late";
-  }
-  if (!ratio && m.active_hours > m.cap_hours) {
-    return "over_budget";
-  }
-  if (ratio && m.stalled) {
-    return "stalled";
-  }
-  if (ratio && m.metrics.call === "toss_up") {
-    return "toss_up";
-  }
-  if (ratio && m.metrics.too_early) {
-    return "too_early";
-  }
-  if (ratio) {
-    return "on_time";
-  }
-  return "under_budget";
+  return verdict({
+    done: false,
+    needs_me: null,
+    stale: m.stale,
+    stalled: m.stalled,
+    mode: m.mode,
+    active_hours: m.active_hours,
+    cap_hours: m.cap_hours,
+    metrics: m.metrics,
+  }).reason;
 }
 
 /** The reason the hero gives: the server's own, but for `needs_terry`. */

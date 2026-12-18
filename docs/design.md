@@ -86,7 +86,9 @@ A part meets the others only at its interfaces, which are of two kinds.
 **Knows:** the shapes of `contract/schemas/`, the name rules of `api.md` 4.1 (the two code point lists), the lane keys,
 the ranges, unknown fields, `needs_me` that is empty or `null`, a JSON array, and ASCII case folding (`api.md` 4.3).
 The API's date and its three paths. The server's `needs_me` sentence (`api.md` 6.4), the test clock switch's one value
-(`api.md` 9), what makes a config file usable (`cli.md` 5), and how long one request waits (`cli.md` 6).
+(`api.md` 9), what makes a config file usable (`cli.md` 5), and how long one request waits (`cli.md` 6). The table of
+`color` and `reason` with its order (`api.md` 6.6), as `verdict` of `shared/verdict.ts`, which `metrics` and `project`
+both call (localswim #0153).
 
 **MUST NOT know:** HTTP, storage, the command's flags or its words, the page. It MUST NOT use a regex `\s` or `\S`
 class (`api.md` 4.1). It MUST NOT load a JSON Schema validator at run time: the Worker cannot compile one, and the
@@ -400,9 +402,10 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
 
 **Knows:** `api.md` 6 entire, and with it `concept.md` section 4: the counted cards, active time in whole seconds, the
 clock against the cap now in force, the comparison sample, the trend's and the chance's formulas, the bins, the call,
-the too-early gates, `mode`, `color` and `reason` with their order, `stale`, `stalled`, `active_minutes_since_move`,
-`needs_me` with the server's sentence from `needsMeSentence`, `feed`, the thresholds, `spark` and the order of
-milestones. The golden fixtures are its tests.
+the too-early gates, `mode`, `stale`, `stalled`, `active_minutes_since_move`, `needs_me` with the server's sentence
+from `needsMeSentence`, `feed`, the thresholds, `spark` and the order of milestones. It gives each milestone its
+`color` and `reason` by `api.md` 6.6's table, which it MUST read through `verdict` of `shared/verdict.ts` and MUST NOT
+write again (localswim #0153). The golden fixtures are its tests.
 
 **MUST NOT know:** storage, SQL, HTTP, the real clock (every time is an argument), the page, how a sample came to be
 stored or not. It MUST NOT round a value of `metrics` (`api.md` 6.3). It MUST order milestones by code point where
@@ -633,7 +636,9 @@ node tools/carry-over/run.ts --from <config> --to <config> [--dry-run] [--skip-e
 
 The page is Preact with TSX, as the vision decides and T01-S03 proves. Every part of it reads the state body and
 nothing else of the server. **No part of the page recomputes a verdict:** `color`, `reason`, `mode`, `stale`,
-`stalled` and every metric come from the server (`api.md` 6), and "done" on the page is `color === "done"`.
+`stalled` and every metric come from the server (`api.md` 6), and "done" on the page is `color === "done"`. For the
+one call the state body does not carry, a red display's call without its ask (UX-249), `project` asks the server's own
+table, `verdict` of `shared/verdict.ts`, with the milestone's fields as the body gives them.
 
 **Knows:** `page-hooks.md` "The document", "The Status line", "The displays" (but the departed notice), "The palette",
 "Elements that stay", the events, the replaced browser calls and the mechanisms the section 3 table gives it.
@@ -861,11 +866,12 @@ body
 | A report's and a stop's validity, names, ranges, unknown fields | `rules`: `checkReport`, `checkStop` | `api` before the board; `command` before sending, so both refuse alike |
 | ASCII case folding and the milestone's key | `rules`: `asciiLower`, `milestoneKey` | `store` for identity (4.3), `metrics` for order (6.9), the page for `DisplayKey` |
 | Which lanes are finished, and a milestone's finished and total | `rules`: `finishedOf`, `totalOf` of `shared/lanes.ts` | `store` for a sample, `metrics` for the state and the trend, `command` for its success line |
+| The verdict table, `color` and `reason` in `api.md` 6.6's order | `rules`: `verdict` of `shared/verdict.ts` | `metrics` for each milestone's `color` and `reason`; `project` for a red display's call without its ask (UX-249) |
 | The limits of names, hours and lanes | `rules`: `LIMITS` | The rules' own messages and the command's help |
 | The time one request waits for its answer (`cli.md` 6) | `rules`: `TIMEOUT_MS` of `shared/cli.ts` | `command` for its request, `carry` for each of its requests |
 | A JSON object, and a JSON file's text with up to two byte order marks dropped | `rules`: `isRecord`, `decodeUtf8` of `shared/json.ts` | `readConfig`, `checkReport`, `command` for a report file and the server's answers, `carry` for a state body |
 | What a report does to the board, duplicates included | `store` | `metrics` reads what it stored; `carry` sends reports and leaves the rest to it |
-| Every metric and verdict, and `feed` | `metrics` | `api` returns them; the page draws them and MUST NOT recompute them |
+| Every metric and verdict, and `feed` | `metrics` | `api` returns them; the page draws them and MUST NOT recompute them, but for the call of UX-249, which it asks of `verdict` |
 | The thresholds' values | `metrics`: `THRESHOLDS` | The page reads them from `thresholds` in the body (the too-early tile's words, UX-228) |
 | The order of checks and every status | `api` | `command` branches on `error` and status, never on `message` |
 | Which credential reaches which address | `command` (cli.md 5) | `carry` sends each file's token only to its own url |
@@ -924,7 +930,7 @@ README sends a reader for the local service.
 ```text
 bin/                    swimcoach, swimcoach.cmd                                   command
 command/                runCommand, main.ts                                        command
-shared/                 contract.ts, config.ts, report-rules.ts, lanes.ts, json.ts, cli.ts  rules
+shared/                 contract.ts, config.ts, report-rules.ts, lanes.ts, json.ts, cli.ts, verdict.ts  rules
 server/records.ts       the stored records' types                                  store and metrics
 server/metrics/         the math and the verdicts                                  metrics
 server/access/          the sign-in check                                          access
@@ -1057,7 +1063,7 @@ local, import or parameter (1.0's `docs/planning/2.0-questions.md`, item 28.5, w
 
 | Part | Its own tests | The suite that proves it whole |
 | --- | --- | --- |
-| `rules` | `node:test`: each rule shown to refuse; `readConfig` given each problem and a good file; `needsMeSentence` at 0, 1 and more; every schema example and a generated set of good and bad bodies get the same verdict from `checkReport` and from Ajv over `report.schema.json` | API and command suites |
+| `rules` | `node:test`: each rule shown to refuse; `readConfig` given each problem and a good file; `needsMeSentence` at 0, 1 and more; every schema example and a generated set of good and bad bodies get the same verdict from `checkReport` and from Ajv over `report.schema.json`; `verdict` over every combination of what `api.md` 6.6 reads, the golden fixtures and the state examples | API and command suites |
 | `metrics` | `node:test`: all 39 golden fixtures within `1e-9`, each state example's verdicts, the order, `spark`'s steps, `feed` | API suite's golden cases |
 | `access` | `node:test` with keys made by `jose`: each rule of `api.md` 2 shown to pass, and to fail when only that rule is broken | None can reach it (`api.md` 2) |
 | `store` | `node:test` over `node:sqlite` through `Sql`: every step of `api.md` 4.3, 4.4, 5 and 10, and the 409 | API suite |
@@ -1160,7 +1166,7 @@ of section 2.1.
 | `contract/api.md` | 6.3 metrics: the math, computed the same way whatever the card shows | `metrics` |
 | `contract/api.md` | 6.4 needs_me | `metrics` |
 | `contract/api.md` | 6.5 mode: decision D1 | `metrics` |
-| `contract/api.md` | 6.6 color and reason: first match wins | `metrics` |
+| `contract/api.md` | 6.6 color and reason: first match wins | `rules` |
 | `contract/api.md` | 6.7 feed: the health box | `metrics` |
 | `contract/api.md` | 6.8 thresholds | `metrics` |
 | `contract/api.md` | 6.9 spark, ordering and the day boundary | `metrics` |
