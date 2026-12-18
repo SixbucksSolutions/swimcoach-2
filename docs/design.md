@@ -1026,6 +1026,11 @@ export interface OverviewDom {
   readonly doneBar: HTMLElement | null;
   card(key: string): HTMLElement | null;
   ghost(key: string): HTMLElement | null;
+  /**
+   * Draws the overview again from the last good body, as PageApi.redraw() does: how play() takes out a ghost once its
+   * exit has ended, or at once when nothing may move.
+   */
+  redraw(): void;
 }
 
 /** Why nothing may move now (UX-190, UX-235, UX-251). Read at the time of the call. */
@@ -1052,7 +1057,8 @@ export declare function createOverviewMotion(): OverviewMotion;
 ```
 
 - **A move is `element.animate()` from the old place to the new one**, started in the task of the `render()` that drew
-  the new place, as T01-S03 measured it. A ghost is taken out by drawing again without it, in its exit's `finish`.
+  the new place, as T01-S03 measured it. A ghost is taken out by drawing again without it: its exit's `finish` calls
+  `dom.redraw()`.
 - **GO TO KEYBOARD drops in from above and leaves upward** (UX-179), never sideways like a Card; the Preact proof's
   sideways move of it MUST NOT be copied.
 

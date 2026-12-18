@@ -95,6 +95,8 @@ interface Controller {
   drawn: { readonly frame: OverviewFrame; readonly keys: readonly string[]; readonly ghosts: ReadonlySet<string> } | null;
   /** The frame the motion last played. */
   played: OverviewFrame | null;
+  /** The words GO CODE REVIEW last showed, which its copy keeps while it sinks (UX-180). */
+  line: string;
   area(model: OverviewModel): number;
 }
 
@@ -118,7 +120,7 @@ function controllerFor(page: PageApi, motion: OverviewMotion): Controller {
     return height - padding - (model.done.count > 0 ? DONE_ROOM : 0);
   }
 
-  const controller: Controller = { drawn: null, played: null, area };
+  const controller: Controller = { drawn: null, played: null, line: "", area };
 
   function child(key: string, ghost: boolean): HTMLElement | null {
     const drawn = controller.drawn;
@@ -149,6 +151,9 @@ function controllerFor(page: PageApi, motion: OverviewMotion): Controller {
         return overviewSection()?.querySelector<HTMLElement>(".donebar.ghost") ?? null;
       }
       return child(key, true);
+    },
+    redraw: () => {
+      page.redraw();
     },
   };
 
@@ -230,7 +235,7 @@ interface SlotProps {
   readonly go: (key: DisplayKey) => void;
 }
 
-/** One Card, GO TO KEYBOARD included, or a copy of one that leaves. */
+/** One Card, GO TO KEYBOARD included, or a copy of one that leaves, drawn whole as the item it was. */
 function Slot(props: SlotProps): JSX.Element {
   const { item, now, ghost, go } = props;
   const style = ghost === null ? undefined : `position: absolute; left: 0; right: 0; top: ${px(ghost.top)}; height: ${px(ghost.height)}`;
@@ -241,14 +246,14 @@ function Slot(props: SlotProps): JSX.Element {
       <div class={`pc is-red kbd ${BREATH_CLASS}${extra}`} style={style} onClick={() => go(first)}>
         <div class="nm">
           <b>{GTK}</b>
-          {ghost === null && <span>{namesOf(item.names)}</span>}
+          <span>{namesOf(item.names)}</span>
         </div>
       </div>
     );
   }
   const { milestone, key } = item;
-  const blurb = ghost === null ? blurbOf(milestone, now) : null;
-  const figure = ghost === null ? figureOf(milestone) : null;
+  const blurb = blurbOf(milestone, now);
+  const figure = figureOf(milestone);
   return (
     <div class={`pc is-${milestone.color}${extra}`} style={style} onClick={() => go(key)}>
       <div class="nm">
@@ -314,6 +319,9 @@ export const Overview: ComponentType<OverviewProps> = (props: OverviewProps) => 
   const empty = emptyWords(model.empty);
   const doneGhost = ghosts.find((ghost) => ghost.item === "donebar");
   const first = model.done.first;
+  if (first !== null) {
+    controller.line = doneLine(model.done.count);
+  }
   return (
     <div class="ov">
       {slots.length > 0 && (
@@ -329,7 +337,11 @@ export const Overview: ComponentType<OverviewProps> = (props: OverviewProps) => 
           key="donebar-ghost"
           class="donebar ghost"
           style={`position: absolute; left: 0; right: 0; top: ${px(doneGhost.top)}; height: ${px(doneGhost.height)}`}
-        />
+        >
+          <button type="button" class="doneline">
+            {controller.line}
+          </button>
+        </div>
       )}
       {first !== null && (
         <div key="donebar" class="donebar">
