@@ -1331,10 +1331,10 @@ Lint and format are the repository card's choice, and every part follows them.
 
 ### 4.5 CI and the claimed cases
 
-**CI's one job, `check`, belongs to no card, so no card edits `.github/workflows/ci.yml`, with one exception: T03-S02,
-Windows in CI (localswim #0129), adds the Windows job.** Beside T01-S01's steps, `check` runs, in this order: a root
-`npm ci`, `npx tsc -b`, `node --test` over the unit tests, `node tools/design-map/check.ts`, and `node
-ci/run-claims.ts`.
+**CI's jobs, `check` and `windows`, belong to no card, so no card edits `.github/workflows/ci.yml`, with one exception:
+T03-S02, Windows in CI (localswim #0129), added the `windows` job. `main` requires both.** Beside T01-S01's steps,
+`check` runs, in this order: a root `npm ci`, `npx tsc -b`, `node --test` over the unit tests, `node
+tools/design-map/check.ts`, and `node ci/run-claims.ts`.
 
 **A card says which suite cases its part makes pass in a claims file of its own**, `ci/claims/<part>.json`, and only
 that card writes it. The one step runs exactly the claimed cases, so a card adds its cases to CI without touching a
@@ -1358,9 +1358,9 @@ file another card touches, and a case nobody claims yet does not fail every pull
   while the parts are being built. T05-S02, The look (localswim #0139), ends them: it takes the claims step out of CI
   and makes CI run all four suites whole, with `npm run acceptance:api`, `acceptance:cli`, `acceptance:ui` and
   `acceptance:live`.
-- **T03-S02's proof** is its Windows job running the command cases that the `command` part has claimed, through the
-  local service, on every pull request. All 56 of the command suite's cases run there once turn 5 runs the suites
-  whole.
+- **T03-S02's proof** is its Windows job running the command suite whenever any part has claimed it (`"cli": true`;
+  `api` claims it, since T03-S01), through the local service, on every pull request. All 56 of the command suite's cases
+  run there once turn 5 runs the suites whole.
 
 ## 5. Where 2.1's push would go
 
