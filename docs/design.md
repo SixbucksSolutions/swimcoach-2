@@ -1152,7 +1152,7 @@ body
 | Drawing a poll: one synchronous `render()`, with places read around it in the same task | `frame`: `PageApi.onDraw`, `PageApi.onWarn` | `overview` registers the hooks; `motion` measures and plays in them |
 | A ghost: in the items' keyed array, at its old place | `motion`: `OverviewMotion.leaving` | `overview` draws each where the rule says |
 | A departed display's class and its dot's class and label | `frame`, from `DisplayEntry.departed` | `departed` decides which displays are departed |
-| The page's clock and every timer | `frame`: `PageApi.now()` | Every part ages a time by it, never by a clock of its own |
+| The page's clock and every timer | `frame`: `PageApi.now()` | Every part ages a time from the board by it, never by a clock of its own. A local interval between two of the viewer's own actions, such as the bell's 1.5 s (UX-224), is timed with `performance.now()`, which the suite's clock also controls (`page-hooks.md`, "The clock") |
 | Durations, times, hours, caps, bins in words; the clock hand | `frame`: `page/kit/` | `overview`, `project`, `departed` |
 | What a new ask is, and what asks now | `alerts` | The title count and the chime; the overview's GO TO KEYBOARD reads `color` alone |
 | Going to a display, glide or jump | `frame`: `PageApi.go` | `overview`, `project`, `alerts`, `departed` |

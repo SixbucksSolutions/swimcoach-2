@@ -1,1 +1,48 @@
-/* The alerts part's look. Empty until its card builds it (docs/design.md, section 2.17). */
+/* The alerts part's look: the bell (docs/brand.md sections 5 and 8; UX-191, UX-224). A 34 px disc with a 1 px ring and
+   an 18 px bell. On: a bold --bg bell on a --text disc. Off: a --dim slashed bell on a --panel disc with a --line ring.
+   While sound waits for a tap, the on bell is at half strength. */
+
+#snd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--text);
+  border-radius: 50%;
+  background-color: var(--text);
+  color: var(--bg);
+  font: inherit;
+  opacity: 1;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+#snd.waiting {
+  opacity: 0.5;
+}
+
+#snd.off {
+  border-color: var(--line);
+  background-color: var(--panel);
+  color: var(--dim);
+}
+
+#snd svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#snd.off svg {
+  stroke-width: 2.2;
+}
