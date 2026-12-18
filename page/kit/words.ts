@@ -71,14 +71,14 @@ export function titleOf(milestone: Pick<Milestone, "project" | "milestone">): st
 }
 /**
  * The words for a reason but needs_terry, which a Card and a project's hero both write (api.md 6.6; UX-273 for the
- * budgets). `now` is the page's clock, for a silent agent's age.
+ * budgets). `asOf` is the time a silent agent's age counts to; the caller chooses it.
  */
-export function reasonWords(reason: Exclude<Reason, "needs_terry">, milestone: Milestone, now: number): string {
+export function reasonWords(reason: Exclude<Reason, "needs_terry">, milestone: Milestone, asOf: number): string {
   switch (reason) {
     case "done":
       return "Done";
     case "silent":
-      return `Agent silent for ${fmtDuration(now - milestone.updated_at)}`;
+      return `Agent silent for ${fmtDuration(asOf - milestone.updated_at)}`;
     case "running_late":
       return "Running late";
     case "over_budget":

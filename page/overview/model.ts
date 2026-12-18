@@ -93,12 +93,13 @@ export function figureOf(milestone: Milestone): CardFigure | null {
 const MIDDLE_DOT = String.fromCharCode(0xb7);
 
 /**
- * The Detail blurb, or null for none (UX-038 to UX-042, UX-131, UX-148, UX-225, UX-270). `now` is the page's clock.
- * A Card names a reason in the kit's words, and only these reasons: the rest show no blurb.
+ * The Detail blurb, or null for none (UX-038 to UX-042, UX-131, UX-148, UX-225, UX-270). `asOf` is the time a silent
+ * agent's age counts to; the caller chooses it. A Card names a reason in the kit's words, and only these reasons: the
+ * rest show no blurb.
  */
-export function blurbOf(milestone: Milestone, now: number): string | null {
+export function blurbOf(milestone: Milestone, asOf: number): string | null {
   if (milestone.reason === "silent") {
-    return reasonWords(milestone.reason, milestone, now);
+    return reasonWords(milestone.reason, milestone, asOf);
   }
   if (milestone.mode === "count_and_time") {
     const hours = `${fmtHours(milestone.active_hours)} of ${fmtCap(milestone.cap_hours)} hrs`;
@@ -109,7 +110,7 @@ export function blurbOf(milestone: Milestone, now: number): string | null {
     case "toss_up":
     case "stalled":
     case "too_early":
-      return reasonWords(milestone.reason, milestone, now);
+      return reasonWords(milestone.reason, milestone, asOf);
     default:
       return null;
   }

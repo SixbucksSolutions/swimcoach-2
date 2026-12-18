@@ -109,7 +109,7 @@ describe("reasonWords", () => {
     assert.equal(reasonWords("on_time", m, body.now), "On time");
     assert.equal(reasonWords("under_budget", m, body.now), "Under budget");
   });
-  it("counts a silent agent's age by the page's clock, an hour on as 1h 05m", () => {
+  it("counts a silent agent's age to asOf, an hour on as 1h 05m", () => {
     assert.equal(reasonWords("silent", m, body.now + 35 * 60), "Agent silent for 1h 05m");
   });
 });
