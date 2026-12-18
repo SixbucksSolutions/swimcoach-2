@@ -9,7 +9,7 @@
 // and lands at once under reduced motion (brand.md section 6). No document gives the fade, so it was measured on
 // 1.0's own page (localswim #0135): an opacity fade of the box and its words together, in place.
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useLayoutEffect, useState } from "preact/hooks";
 import type { StateBody } from "../../shared/contract.ts";
 import type { DisplayKey, PageApi } from "../frame/api.ts";
 import { OVERVIEW } from "../frame/api.ts";
@@ -143,11 +143,15 @@ export function createDepartures(page: PageApi): Departures {
     }
   }
 
-  /** The .gone-note above a departed display's .back: the whole notice is the way back (UX-187, UX-188). */
+  /**
+   * The .gone-note above a departed display's .back: the whole notice is the way back (UX-187, UX-188). It draws again
+   * at each tick of its countdown, as every part's component draws between polls: it counts the times it was told, and
+   * listens from the moment Preact puts it in until it is taken out (alerts' Bell does the same).
+   */
   function Notice(props: { readonly entry: DisplayEntry }): JSX.Element | null {
     const { entry } = props;
     const [, setTicks] = useState(0);
-    useEffect(() => listen(entry.key, () => setTicks((ticks) => ticks + 1)), [entry.key]);
+    useLayoutEffect(() => listen(entry.key, () => setTicks((ticks) => ticks + 1)), [entry.key]);
     const countdown = countdowns.get(entry.key);
     if (!entry.departed || countdown === undefined) {
       return null;

@@ -2,7 +2,13 @@
 // 2.11). It joins the frame to the motion: installed once, before the first poll, it registers one onDraw and one
 // onWarn, in which it hands the motion its own OverviewDom. Places are read only there, and in the draw itself, never
 // through component state, hooks or a layout effect (docs/proofs/preact.md, rule 4).
+//
+// A render writes nothing outside itself: it computes what it draws, and one layout effect, which reads no place and
+// draws nothing, makes that the overview's own once Preact has put it on screen. Preact runs it inside the frame's
+// synchronous render(), so it is done before the draw's `after`. So what the motion reads is always what is on screen: a
+// render run twice commits what was drawn last, and one that is never put on screen commits nothing.
 import type { JSX } from "preact";
+import { useLayoutEffect } from "preact/hooks";
 import type { DisplayKey, PageApi } from "../frame/api.ts";
 import { BREATH_CLASS, OVERVIEW } from "../frame/api.ts";
 import { Hand } from "../kit/hand.tsx";
@@ -196,7 +202,7 @@ export function installOverview(page: PageApi, motion: OverviewMotion, strip: Ov
   /** The words GO CODE REVIEW last showed, which its copy keeps while it sinks (UX-180). */
   let line = "";
   /** Whether each copy's slots were half ones as it left, by key: it keeps their look while it leaves. */
-  let halves = new Map<string, boolean>();
+  let halves: ReadonlyMap<string, boolean> = new Map();
 
   /** The overview's display: the first of the strip (page-hooks.md, "The displays"). */
   function section(): HTMLElement | null {
@@ -362,10 +368,9 @@ export function installOverview(page: PageApi, motion: OverviewMotion, strip: Ov
     for (const ghost of ghosts) {
       kept.set(ghost.key, halves.get(ghost.key) ?? played?.geometry.half ?? geometry.half);
     }
-    halves = kept;
     const slots = withGhosts(model.items, ghosts, played);
     const keys = slots.map((slot) => (slot.ghost === null ? slot.item.key : slot.ghost.key));
-    drawn = {
+    const next: Drawn = {
       frame,
       keys,
       ghosts: new Set(slots.flatMap((slot) => (slot.ghost === null ? [] : [slot.ghost.key]))),
@@ -378,9 +383,12 @@ export function installOverview(page: PageApi, motion: OverviewMotion, strip: Ov
     const empty = emptyWords(model.empty);
     const doneGhost = ghosts.find((ghost) => ghost.item === "donebar");
     const first = model.done.first;
-    if (first !== null) {
-      line = doneLine(model.done.count);
-    }
+    const words = first === null ? line : doneLine(model.done.count);
+    useLayoutEffect(() => {
+      drawn = next;
+      halves = kept;
+      line = words;
+    });
     return (
       <div class="ov">
         {slots.length > 0 && (
@@ -391,7 +399,7 @@ export function installOverview(page: PageApi, motion: OverviewMotion, strip: Ov
                 item={slot.item}
                 now={now}
                 ghost={slot.ghost}
-                half={slot.ghost !== null && halves.get(slot.ghost.key) === true}
+                half={slot.ghost !== null && kept.get(slot.ghost.key) === true}
                 go={go}
               />
             ))}
@@ -405,7 +413,7 @@ export function installOverview(page: PageApi, motion: OverviewMotion, strip: Ov
             style={`position: absolute; left: 0; right: 0; top: ${px(doneGhost.top)}; height: ${px(doneGhost.height)}`}
           >
             <button type="button" class="doneline">
-              {line}
+              {words}
             </button>
           </div>
         )}

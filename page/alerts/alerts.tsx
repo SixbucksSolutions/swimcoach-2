@@ -1,6 +1,7 @@
 // The alerts part (docs/design.md, section 2.13): what a new ask is, the bell, the chime, the jump to the overview and
 // the tab's title. It knows the page only through PageApi, and the overview only as OVERVIEW.
-import { Component, type JSX } from "preact";
+import type { JSX } from "preact";
+import { useLayoutEffect, useState } from "preact/hooks";
 import type { StateBody } from "../../shared/contract.ts";
 import type { PageApi } from "../frame/api.ts";
 import { OVERVIEW } from "../frame/api.ts";
@@ -164,22 +165,20 @@ export function createAlerts(page: PageApi): Alerts {
   setTitle(page.board());
   drawn = look();
 
-  class Bell extends Component<Record<string, never>> {
-    private readonly update = (): void => {
-      this.forceUpdate();
-    };
-
-    override componentDidMount(): void {
-      redraws.add(this.update);
-    }
-
-    override componentWillUnmount(): void {
-      redraws.delete(this.update);
-    }
-
-    override render(): JSX.Element {
-      return <BellButton look={look()} tap={tap} />;
-    }
+  /**
+   * The bell draws again when its look changes between polls, as every part's component does: it counts the times it
+   * was told, and listens from the moment Preact puts it in until it is taken out (departed's Notice does the same).
+   */
+  function Bell(): JSX.Element {
+    const [, setTicks] = useState(0);
+    useLayoutEffect(() => {
+      const listener = (): void => setTicks((ticks) => ticks + 1);
+      redraws.add(listener);
+      return () => {
+        redraws.delete(listener);
+      };
+    }, []);
+    return <BellButton look={look()} tap={tap} />;
   }
 
   return { Bell };
