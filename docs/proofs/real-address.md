@@ -208,16 +208,20 @@ set "REC=%TEMP%\swimcoach-2-0137-records"
 set "WRANGLER_HIDE_BANNER=true"
 cd /d "%CLONE%"
 set "WR=pwsh -NoProfile -ExecutionPolicy Bypass -File C:\Projects\swimcoach\scripts\wrangler.ps1"
-%WR% tail --name swimcoach-test --format pretty >> "%REC%\tail.txt" 2>&1
+%WR% tail swimcoach-test --format pretty >> "%REC%\tail.txt" 2>&1
 ```
 
+- **`tail` names the Worker as its first argument, not with `--name`**, which Wrangler 4.176's `tail` refuses with
+  `Unknown argument: name`. It names `swimcoach-test` without `--env`, so it cannot reach production.
 - It runs through the same wrapper, from `%CLONE%`, as every `%WR%` line does. It writes one entry per request to
   `tail.txt`, with what the Worker logged and any exception. 2.0 logs the cause of every `500` there, after
   `The request failed unexpectedly.` (`server/worker/handle.ts`), and never in the answer's body. Its first run here,
   on 2026-12-18, logged that line with a stack and no message, so this log is how the next run sees the error whole.
 - **If the tail ends by itself**, at the deploy or later, run the same `%WR% tail` line again at once in that window.
   `>>` adds to the file, so nothing is lost. Write down the time it ended.
-- End it with Ctrl+C in that window when the run is over, then run `type "%REC%\tail.txt"` there.
+- End it with Ctrl+C in that window when the run is over. `npx` is a `.cmd` file, so cmd MAY then ask
+  `Terminate batch job (Y/N)?`, and the question MAY be written into `tail.txt` instead of showing: type `Y` and
+  Enter either way. Then run `type "%REC%\tail.txt"` there.
 - **Before any of it is sent, remove from it:** the address of every request, and any version ID, account ID, Ray ID
   or other identifier, writing `<removed>` in each place. Nothing else in it is secret: 2.0 logs no header and no
   body. If a line shows anything that looks like a token or a secret, MUST NOT send that line, and tell the architect
