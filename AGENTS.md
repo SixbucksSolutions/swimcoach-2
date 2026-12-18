@@ -107,8 +107,10 @@ A pull request whose `check` fails MUST NOT merge. A branch is deleted when its 
   2026-12-17, 2.0's plan, section 6), so browser runs take turns in host-wide slots. There is 1 slot unless
   `SWIMCOACH_WEBKIT_SLOTS` or `~/.config/swimcoach/webkit-slots` says otherwise, and only the architect changes that
   file. Its first slot is the lock `/tmp/swimcoach-webkit.lock`, which a plain `flock /tmp/swimcoach-webkit.lock
-  <command>` also takes. **A dev lead runs only the browser cases of its own card on this host.** CI does not run the
-  browser suite yet, because 2.0 has no page yet; it will run the whole browser suite once 2.0 has one.
+  <command>` also takes. **A dev lead runs only the browser cases of its own card on this host**, with one exception:
+  CI's claims step, run by hand as `dev/webkit-slot.sh node ci/run-claims.ts`, runs every card's claimed browser cases.
+  CI runs the claimed browser cases on every pull request (design 4.5); from turn 5 (localswim #0138) on, it runs the
+  whole browser suite.
 - **The disk:** if `df -h /` passes 80%, stop and tell the architect.
 - **AWS, Cloudflare and their credentials stay with the keeper on Terry's laptop.** Nothing on this host deploys. A card
   that needs a deploy writes down exactly what to run, and the architect asks the keeper.
@@ -118,3 +120,19 @@ A pull request whose `check` fails MUST NOT merge. A branch is deleted when its 
 Documents use RFC 2119 words for rules and say so once at the top. Every line a person reads starts with a capital, a
 number, or an identifier. US English. LF line endings. Times shown to Terry are written like `5:20pm` in the host's time
 zone. Images are PNGs at 300 DPI.
+
+**An invisible or space-like character in a source file MUST be written as an escape, never as the literal character:**
+`\uFEFF` in a TypeScript string or regex, or `String.fromCharCode(0xFEFF)` where an escape is awkward. These are the
+characters the check below finds: U+0085, U+00A0, U+00AD, U+200B to U+200F, U+2028 to U+202F, U+2060 to U+2064,
+U+2066 to U+2069, U+3000, U+FE00 to U+FE0F and U+FEFF. Visible characters such as `…`, `·` and `—` MAY stay literal.
+Claude's Edit and Write tools have turned a backslash-u escape into the literal character (found in 1.0, three times,
+2026-11-13). So before committing, a dev lead MUST check the bytes of every file it changed:
+
+```sh
+LC_ALL=C command grep -nP '\xC2[\x85\xA0\xAD]|\xE2\x80[\x8B-\x8F\xA8-\xAF]|\xE2\x81[\xA0-\xA4\xA6-\xA9]|\xE3\x80\x80|\xEF\xB8[\x80-\x8F]|\xEF\xBB\xBF' <files>
+```
+
+It MUST be written with `command grep`: in Claude Code's Bash tool, a plain `grep -P` runs ugrep reading UTF-8, which
+ignores `LC_ALL=C` and finds nothing (found by the review of PR 12). GNU grep in a UTF-8 locale finds nothing either
+(found by the review of PR 11). A check that finds nothing MUST first be shown to find a character planted in a scratch
+file.
