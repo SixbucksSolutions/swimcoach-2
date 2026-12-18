@@ -1,11 +1,10 @@
 // The api part's own tests (docs/design.md section 4.4): handle with a fake board, access check and assets. The order
 // of checks, every error and its words, Allow, Cache-Control, the page's files and the test clock switch.
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
 import { describe, it } from "node:test";
 import type { Report, StateBody, StopRequest } from "../../shared/contract.ts";
 import { REPORT_PATH, STATE_PATH, STOP_PATH } from "../../shared/contract.ts";
+import { FONT_PATH, isPageFile } from "../../shared/page-files.ts";
 import type { AccessCheck } from "../access/api.ts";
 import type { ReportOutcome, StopOutcome } from "../store/api.ts";
 import type { BoardPort, Deps } from "./api.ts";
@@ -192,6 +191,34 @@ describe("Authentication comes first (api.md 2, 4.2)", () => {
   });
 });
 
+/**
+ * The forms of a page file's path at d335e32, the last commit before shared/page-files.ts held them, copied word for
+ * word from that commit's server/worker/handle.ts. The list MUST take exactly the paths these took, so that every path
+ * the Worker answered then answers the same, and every other path is the same 404 (api.md 3).
+ */
+const FORMS_AT_D335E32: readonly RegExp[] = [
+  /^\/manifest\.webmanifest$/u,
+  /^\/css\/[a-z]+\.css$/u,
+  /^\/js\/[a-z]+\.js$/u,
+  /^\/js\/(?:[a-z0-9-]+\/)+[a-z0-9-]+\.js$/u,
+  /^\/fonts\/InterVariable-latin\.woff2$/u,
+  /^\/icons\/[a-z0-9-]+\.png$/u,
+];
+
+/** Every folder, name and ending below, joined: the page's own paths, near misses of each form, and the routes. */
+const PATHS_TO_TRY: readonly string[] = (() => {
+  const folders = ["/", "//", "/css/", "/CSS/", "/js/", "/js//", "/js/page/", "/js/shared/", "/js/vendor/",
+    "/js/page/overview/", "/js/a-1/b-2/", "/js/Page/", "/js/./", "/fonts/", "/fonts/a/", "/icons/", "/api/",
+    "/api/2026-12-15/", "/healthz/"];
+  const names = ["", "a", "frame", "awake", "motion", "main", "contract", "config", "page-files", "report-rules",
+    "preact", "preact-hooks", "a-b", "a_b", "a0", "0", "0-x", "A", "Main", "slotMath", "kit2", "a.b", "%61", ".",
+    "InterVariable-latin", "intervariable-latin", "swimcoach-192", "swimcoach-512", "manifest", "index", "healthz",
+    "state", "nope"];
+  const endings = ["", "/", ".css", ".CSS", ".js", ".JS", ".mjs", ".js/", ".woff2", ".woff", ".png", ".PNG",
+    ".webmanifest", ".json", ".html"];
+  return folders.flatMap((folder) => names.flatMap((name) => endings.map((ending) => `${folder}${name}${ending}`)));
+})();
+
 describe("Paths and methods (api.md 1, 3, 7)", () => {
   it("Answers the routes and the page files' forms, and nothing else", () => {
     assert.equal(routeOf(REPORT_PATH), "report");
@@ -281,34 +308,40 @@ describe("Paths and methods (api.md 1, 3, 7)", () => {
     }
   });
 
-  it("Routes every page file the sources make, so that no form is narrower than the build", () => {
-    const root = join(import.meta.dirname, "..", "..");
-    const files = (folder: string): string[] =>
-      readdirSync(join(root, folder), { recursive: true, encoding: "utf8" }).map((file) =>
-        join(folder, file).split(sep).join("/"),
-      );
-    const made = [
-      ...files("page")
-        .filter((file) => /\.tsx?$/u.test(file) && !/\.test(?:-support)?\.tsx?$/u.test(file))
-        .map((file) => `/js/${file.replace(/\.tsx?$/u, ".js")}`),
-      ...files("shared")
-        .filter((file) => file.endsWith(".ts") && !/\.test(?:-support)?\.ts$/u.test(file))
-        .map((file) => `/js/${file.replace(/\.ts$/u, ".js")}`),
-      ...files("page")
-        .filter((file) => /^page\/([^/]+)\/\1\.css$/u.test(file))
-        .map((file) => `/css/${relative("page", file).split("/")[0] ?? ""}.css`),
-      ...files("page/static/icons").map((file) => `/icons/${relative("page/static/icons", file)}`),
-      "/icons/swimcoach-512.png",
-      "/js/vendor/preact.js",
-      "/js/vendor/preact-hooks.js",
-      "/js/vendor/preact-jsx-runtime.js",
-      ...files("third_party/inter")
-        .filter((file) => file.endsWith(".woff2"))
-        .map((file) => `/fonts/${relative("third_party/inter", file)}`),
-    ];
-    assert.ok(made.includes("/js/page/main.js") && made.includes("/css/frame.css") && made.length > 20);
-    for (const path of made) {
-      assert.equal(routeOf(path), "page_file", path);
+  it("Answers every path as at d335e32: the same route, and every other path the same 404", async () => {
+    const { deps } = fakes();
+    const named = new Set(["/", "/healthz", REPORT_PATH, STOP_PATH, STATE_PATH]);
+    let pageFiles = 0;
+    for (const path of PATHS_TO_TRY) {
+      const pathname = new URL(`${ORIGIN}${path}`).pathname;
+      const wasPageFile = FORMS_AT_D335E32.some((form) => form.test(pathname));
+      assert.equal(isPageFile(pathname), wasPageFile, pathname);
+      if (named.has(pathname)) {
+        continue;
+      }
+      assert.equal(routeOf(pathname), wasPageFile ? "page_file" : undefined, pathname);
+      if (!wasPageFile) {
+        for (const method of ["GET", "POST", "PUT"]) {
+          // biome-ignore lint/performance/noAwaitInLoops: one request at a time, each checked on its own
+          expectError(await send(deps, method, path), 404, "not_found", "There is no such path.");
+        }
+        continue;
+      }
+      pageFiles += 1;
+      const post = await send(deps, "POST", path);
+      expectError(post, 405, "method_not_allowed", "This path accepts only GET.");
+      assert.equal(post.headers.get("Allow"), "GET");
+      if (pathname !== "/css/frame.css") {
+        expectError(await send(deps, "GET", path), 404, "not_found", "There is no such path.");
+      }
+    }
+    assert.ok(pageFiles > 100 && PATHS_TO_TRY.length > 2000, `${pageFiles} of ${PATHS_TO_TRY.length}`);
+  });
+
+  it("Routes a page file by shared/page-files.ts, the list the build writes from", () => {
+    assert.equal(routeOf(FONT_PATH), "page_file");
+    for (const path of ["/css/frame.css", "/js/page/main.js", "/css/kit2.css", "/js/page/slotMath.js", "/index.html"]) {
+      assert.equal(routeOf(path) === "page_file", isPageFile(path), path);
     }
   });
 

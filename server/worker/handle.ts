@@ -7,6 +7,7 @@
 // the board as it is. The words of each error are 1.0's, read from 1.0's running service.
 import type { ErrorCode, Problem, ReportResponse, StopResponse } from "../../shared/contract.ts";
 import { REPORT_PATH, STATE_PATH, STOP_PATH, TEST_CLOCK_ON } from "../../shared/contract.ts";
+import { isPageFile } from "../../shared/page-files.ts";
 import { checkReport, checkStop } from "../../shared/report-rules.ts";
 import type { Deps } from "./api.ts";
 
@@ -33,15 +34,17 @@ const NO_STORE = "no-store";
 /** How a page file is cached: the browser asks about every file on every load (UX-268). */
 const PAGE_FILE_CACHE = "public, max-age=0, must-revalidate";
 
-/** Each error's sentence, as 1.0 words it. A 405 names its method instead (methodNotAllowed). */
-const MESSAGES: { readonly [code in ErrorCode]: string } = {
+/** A 405's code. Its sentence names the path's method, so it is written by methodNotAllowed alone. */
+type MethodCode = "method_not_allowed";
+
+/** Each error's sentence, as 1.0 words it, but a 405's (methodNotAllowed). */
+const MESSAGES: { readonly [code in Exclude<ErrorCode, MethodCode>]: string } = {
   invalid_json: "The body is not UTF-8 JSON.",
   invalid_report: "The report breaks the schema; nothing was stored.",
   invalid_stop: "The stop request breaks the schema; nothing was changed.",
   unsupported_media_type: "Send the body as application/json.",
   body_too_large: "The body is over 16 KiB.",
   not_found: "There is no such path.",
-  method_not_allowed: "This path accepts only GET.",
   not_tracked: "That milestone is not tracked; nothing was changed.",
   unauthenticated: "A valid Cloudflare Access token is required.",
   test_clock_disabled: "This deployment does not accept a test clock.",
@@ -66,20 +69,6 @@ const STATUSES: { readonly [code in ErrorCode]: number } = {
   internal: 500,
 };
 
-/**
- * The forms of a page file's path (design 2.6). The form picks the route whatever the method, and only a GET looks
- * for the file (api.md 3). Each form is as narrow as the names it serves: 1.0's own forms keep 1.0's names, and 2.0's
- * nested scripts and its one font take only the names 2.0's build writes, so that every other path is 404, as in 1.0.
- */
-const PAGE_FILE_FORMS: readonly RegExp[] = [
-  /^\/manifest\.webmanifest$/u,
-  /^\/css\/[a-z]+\.css$/u,
-  /^\/js\/[a-z]+\.js$/u,
-  /^\/js\/(?:[a-z0-9-]+\/)+[a-z0-9-]+\.js$/u,
-  /^\/fonts\/InterVariable-latin\.woff2$/u,
-  /^\/icons\/[a-z0-9-]+\.png$/u,
-];
-
 type Route = "report" | "stop" | "state" | "healthz" | "page" | "page_file";
 
 const METHODS: { readonly [route in Route]: "GET" | "POST" } = {
@@ -91,7 +80,10 @@ const METHODS: { readonly [route in Route]: "GET" | "POST" } = {
   page_file: "GET",
 };
 
-/** The route a path names, or undefined. The path is compared as it was sent: nothing is decoded or folded. */
+/**
+ * The route a path names, or undefined. The path is compared as it was sent: nothing is decoded or folded. A page
+ * file's path is one of shared/page-files.ts's forms (design 2.6), the list the build writes from.
+ */
 export function routeOf(path: string): Route | undefined {
   switch (path) {
     case REPORT_PATH:
@@ -105,7 +97,7 @@ export function routeOf(path: string): Route | undefined {
     case "/":
       return "page";
     default:
-      return PAGE_FILE_FORMS.some((form) => form.test(path)) ? "page_file" : undefined;
+      return isPageFile(path) ? "page_file" : undefined;
   }
 }
 
@@ -116,7 +108,7 @@ function json(status: number, body: unknown, headers: Readonly<Record<string, st
   });
 }
 
-function failure(code: ErrorCode, problems?: readonly Problem[]): Response {
+function failure(code: Exclude<ErrorCode, MethodCode>, problems?: readonly Problem[]): Response {
   const body = problems === undefined
     ? { ok: false, error: code, message: MESSAGES[code] }
     : { ok: false, error: code, message: MESSAGES[code], problems };
@@ -125,8 +117,8 @@ function failure(code: ErrorCode, problems?: readonly Problem[]): Response {
 
 function methodNotAllowed(allow: "GET" | "POST"): Response {
   return json(
-    405,
-    { ok: false, error: "method_not_allowed", message: `This path accepts only ${allow}.` },
+    STATUSES.method_not_allowed,
+    { ok: false, error: "method_not_allowed" satisfies MethodCode, message: `This path accepts only ${allow}.` },
     { Allow: allow },
   );
 }
