@@ -12,6 +12,10 @@ RFC 2119 keywords; the capitals are load-bearing.
 > **Updated 2026-12-18 by the T06-S05 dev lead (localswim #0149), for the clock hand only:** the hand now matches 1.0's
 > pixel for pixel in all 31 renders that show one, drawn by a session that has not seen 1.0's markup ([The
 > clock hand](#the-clock-hand)).
+>
+> **Updated 2026-12-18 by the T06-S03 dev lead (localswim #0147), for the bell, the waiting renders and the dots' row:**
+> the bell now matches 1.0's pixel for pixel in all 58 renders, drawn from measurements of 1.0's renders by a session
+> that has not seen 1.0's markup ([The bell](#the-bell)).
 
 ## The answer
 
@@ -103,6 +107,40 @@ reference harness, and of 1.0's renders in `design/v1-reference/`. The hand was 
 - **The result:** the 31 renders with a hand differed from 1.0's by 49,958 pixels, and now by none. Each of those
   renders' remaining pixels is the bell's, or on the iPad's `overview-offline` the bell's and the silent age's.
 
+### The bell
+
+**#0147 drew the bell's clapper and slash**, a session that has not seen 1.0's markup. *Measured on 1.0:* the pixels
+of its renders in `design/v1-reference/`, nothing else. Anyone MAY redo it with these steps and numbers.
+
+- **The grid:** on the phone, 3 device px a CSS px, the bell's `<svg>` is 18 CSS px square at CSS (362, 18). Its 24-unit
+  grid starts at device (1086, 54), and a unit is 2.25 device px. Coverage is each pixel's share of the way from the
+  ground's color to the ink's, averaged over the three channels: `overview-bell-on` draws `--bg` ink on a `--text`
+  disc, and `overview-bell-off` `--dim` ink on a `--panel` disc.
+- **The clapper's sag:** the clapper is an arc below the chord at y = 21 units, between ends at x = 10.3 and 13.7, a
+  half chord h = 1.7, the same ends as main's: the caps' outer columns are the same in both renders. Its lowest point
+  is at x = 12 units, the pixel edge between device columns 1112 and 1113. Over those two columns, from y = 19 to 24
+  units, the coverage-weighted mean of the pixels' centers is the stroke's center line. In 1.0's render it is at y =
+  21.972 units, a sag s = 0.972 below the chord, and the stroke is 2.901 units thick there.
+- **The control:** the same step on main's render at `d335e32`, whose clapper is a radius of 2 units, so a true sag of
+  2 - sqrt(4 - 1.7^2) = 0.946, reads 0.899. The method reads 0.047 low. So 1.0's sag is about 0.972 + 0.047 = 1.019.
+- **The clapper's radius:** r = (h^2 + s^2) / (2 s) = (2.89 + 1.038) / 2.038 = 1.93 units, measured. Uncorrected it
+  would be 1.973, and main's 2.057.
+- **The clapper's fit:** each candidate was drawn by WebKit at the phone's scale and compared with 1.0's render in
+  device pixels inside the bell's box. Over h in {1.66, 1.68, 1.70, 1.72, 1.74}, r in {1.88, 1.91, 1.94, 1.97} and
+  the chord's y in {20.95, 21, 21.05}, only h 1.7, r 1.94 and y 21 differs by 0 pixels. The next best differ by 25 (r
+  1.94 with y 20.95 or 21.05), then 34 (h 1.72, r 1.97). So the radius is 1.94, within the measurement's 0.01.
+- **The slash's ends:** along its center line, the diagonal x = y, coverage sampled every 0.01 unit with bilinear
+  interpolation reaches one half at the round caps' tips. In 1.0's `overview-bell-off` that is at 2.26 and 21.74 units
+  on each axis. A cap's tip is half the 2.2-unit stroke beyond its end, 1.1 / sqrt(2) = 0.778 on each axis, so the
+  ends are at 3.04 and 20.96. The control, main's slash from 2 to 22, reads 2.05 and 21.95, 0.05 in from each end. So
+  1.0's slash runs from about 2.99 to 21.01 units.
+- **The slash's fit:** ends swept around 3 and 21 on each axis, alone and together, put (3, 3) to (21, 21) best, with 0
+  pixels differing.
+- **The result, on the real page:** `dev/webkit-slot.sh node acceptance/ui/reference.ts --local dist/page --out
+  <folder> --only bell`, then `tools/look-diff`. The bell's pixels went from 44 on and 103 off on the phone, and 34
+  on and 123 off on the iPad, to 0 on all four. Across all 58 renders the bell differed by 2,356 pixels, and now by
+  none. `page/alerts/alerts.tsx` draws the clapper `M10.3 21a1.94 1.94 0 0 0 3.4 0` and the slash `M3 3l18 18`.
+
 ### The RTR
 
 *Measured on 1.0:* the computed `line-height`, `display` and `padding-right` of `.rt`, and its box.
@@ -176,8 +214,8 @@ The last three change no render; they are what the page does under a finger, and
 
 | Render | Pixels | Cause | For turn 6 |
 | --- | ---: | --- | --- |
-| All 58 renders: the bell, top right | 0, from 2,356 | Fixed by #0147. The clapper's outline differed by about one device pixel all round, and 2.0's slash reached about 1 CSS px further at each end than 1.0's (screenshots, `overview-bell-on` and `overview-bell-off` at 8x). Both were fitted in WebKit to those renders, pixel by pixel, with no path data of 1.0's: the clapper's arc has a radius of 1.94 units between the same ends, and the slash runs from 3 to 21 on both axes. Every pixel of the bell matches on both devices | Done: `page/alerts/alerts.tsx` |
-| `iphone-16-pro/overview-waiting` | 0, from 556 | Fixed by #0147. Before the first good poll, 2.0 drew the overview's display and its dot. 1.0 draws no display and no dot: its `#dots` is empty, 8 px tall (*measured*: boxes). 2.0 now draws no display before the first good poll, and the render matches 1.0's | Done: `displaysFor` in `page/frame/strip.ts` |
+| All 58 renders: the bell, top right | 0, from 2,356 | Fixed by #0147. The clapper's outline differed by about one device pixel all round, and 2.0's slash reached about 1 CSS px further at each end than 1.0's (screenshots, `overview-bell-on` and `overview-bell-off` at 8x). Measured from 1.0's phone renders, with main's as the control: the clapper sags 0.972 units below its chord, which the control shows reads 0.047 low, so 1.019, and with a half chord of 1.7 that is a radius of (1.7^2 + 1.019^2) / (2 x 1.019) = 1.93. The slash's ink runs from 2.26 to 21.74 units, so with the 2.2-unit stroke's round caps, 1.1 / sqrt(2) on each axis, its ends are at 3.04 and 20.96, and with the control's 0.05, 2.99 and 21.01. A fit in WebKit, pixel by pixel, then gave a radius of 1.94 as the only one with no pixel differing, and the slash from 3 to 21 on both axes. No path data of 1.0's was read. Every pixel of the bell matches on both devices. Every step is in [The bell](#the-bell) | Done: `page/alerts/alerts.tsx` |
+| `iphone-16-pro/overview-waiting` | 0, from 556 | Fixed by #0147. Before the first good poll, 2.0 drew the overview's display and its dot. 1.0 draws no display and no dot: its `#dots` is empty, 8 px tall (*measured*: boxes). 2.0 now draws no display before the first good poll, and the render matches 1.0's. 2.0's empty `#dots` was 14 px tall, which no render shows. *Measured on 1.0:* boxes and computed styles, before the first good poll and after it, on the phone, both iPads and the laptop. Its `#dots` has 2 px of padding above and 6 below and none at the sides, with 4 px between its buttons, each 16 by 24 with 8 px of padding above and below and 4 at the sides. So the empty row is 8 px tall and the full one 32. 2.0's row had 14 px below and 18 px tall, 20 px wide buttons. It now has 1.0's padding, gap and buttons, and every box of the row matches 1.0's, empty and full, on all four | Done: `displaysFor` in `page/frame/strip.ts`, and `#dots` in `page/frame/frame.css` |
 | `ipad-air-11/overview-waiting` | 0, from 319 | The same | The same |
 | `ipad-air-11/overview-offline` | 0, from 774 | Fixed by #0148. A silent card's blurb read "Agent silent for 37m" in 2.0 and "32m" in 1.0, after five minutes OFFLINE: 2.0's `blurbOf` counted to the page's clock, `now - updated_at`, and 1.0 counts to the last good poll, or to the server's time (*measured*: text). The render now matches 1.0's | Done |
 
