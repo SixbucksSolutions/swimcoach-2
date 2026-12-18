@@ -36,6 +36,8 @@ Every block of TypeScript in section 2 is frozen. Its first line names its file 
   and constants MUST be copied as they are. Each `declare` line is a signature: the part MUST export that name from its
   face with exactly that type, and writes the body where it likes in its own folder. Only the part's own card writes
   its face, except that T02-S06 writes a stub of each later page part's face (section 2.1).
+- **One other file of a part MAY be imported:** `store`'s `server/store/sql-durable.ts`, the adapter over a Durable
+  Object's SQLite, by `api`'s `Board` object alone (sections 2.5 and 2.6).
 - **A card MUST NOT change a frozen block.** A card that finds one wrong stops and tells the architect, who changes
   this document first; every card that copied the block then copies it again.
 - **Everything not frozen is the owner card's choice**, within the rules of this document and the contract.
@@ -623,8 +625,12 @@ export declare function handle(request: Request, deps: Deps): Promise<Response>;
   one when none is set. 1.0 deletes old samples once a day too (`concept.md` 6.4).
 - **The page's files** are the built page (section 4.3) in the Worker's static assets, with `run_worker_first` on,
   so that Access is checked before any file is served. A page file's path has one of these forms, which pick the route
-  whatever the method (`api.md` 3): `/manifest.webmanifest`, `/css/<name>.css`, `/js/<path>.js`,
-  `/fonts/<name>.woff2`, `/icons/<name>.png`. `GET /` serves `index.html`. Each is served with
+  whatever the method (`api.md` 3): `/manifest.webmanifest`, `/css/<name>.css`, `/js/<name>.js`, `/js/<path>.js`,
+  `/fonts/InterVariable-latin.woff2`, `/icons/<name>.png`. In `/css/` and at the top of `/js/`, `<name>` is 1.0's
+  `[a-z]+`; in `/icons/` it is 1.0's `[a-z0-9-]+`. `<path>` is one or more folders and a name, each `[a-z0-9-]+`
+  and joined by `/`, as 2.0's build writes them. Nested `/js/` paths and `/fonts/` are 2.0's own names, which
+  `api.md` 3 allows, so a method but `GET` on one of them is `405` where 1.0 answers `404`; no client depends on these
+  names. Every other path is `404`, as in 1.0. `GET /` serves `index.html`. Each is served with
   `Cache-Control: public, max-age=0, must-revalidate` and an `ETag` (UX-268). A `GET` of a page file the build does
   not hold is `404 not_found` in the contract's error shape, never the static assets' own answer.
 - **That 2.0's object starts empty** is T01-S04's to prove on `swimcoach-test`, by the plan's section 4.
