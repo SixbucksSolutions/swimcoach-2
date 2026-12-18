@@ -11,9 +11,10 @@ RFC 2119 keywords; the capitals are load-bearing.
 
 ## The answer
 
-**50,732 pixels differ across the 58 renders, and every one is in a difference this document names for turn 6.**
-The totals are counted at localswim #0147's branch, from `main` at `d335e32`, where 53,963 differed; #0139 had
-brought them down from 1,598,215.
+**49,958 pixels differ across the 58 renders, all of them the clock hand's, a difference this document names for
+turn 6.** The totals are counted at localswim #0147's branch with `main` at `04331b2` merged in. From `main` at
+`d335e32`, where 53,963 differed, #0147 takes away the bell's and the waiting dot's, to 50,732, and the merge of #0148
+takes away the 774 of the silent agent's age below. #0139 had brought them down from 1,598,215.
 
 | Difference | Pixels | Renders |
 | --- | ---: | ---: |
