@@ -32,7 +32,7 @@ function HeroPart(props: { readonly hero: Hero; readonly tone: Tone }): VNode {
       hand = <Hand bin={hero.bin} />;
     }
     big = (
-      <div class={`big pk-${tone} at-${hero.bin ?? "none"}`}>
+      <div class={`big pk-${tone}`}>
         {hero.big.head}
         <span class="ld">
           {hero.big.last}

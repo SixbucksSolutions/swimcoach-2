@@ -96,7 +96,7 @@ export interface BigRtr {
 export interface Hero {
   /** Null when the hero has no large RTR: a small block, or no RTR to show (UX-140, UX-231, UX-276). */
   readonly big: BigRtr | null;
-  /** The clock hand, or null when none is drawn: no trend, or a call of silent or done (UX-276, UX-092). */
+  /** The clock hand, or null for none: no trend, or the server's reason is silent or done (UX-276, UX-092). */
   readonly bin: TrendBin | null;
   /** The words over the call: "RTR · sharp up", "RTR", or null when there is no large RTR (UX-259). */
   readonly label: string | null;
