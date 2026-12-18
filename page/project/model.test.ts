@@ -97,6 +97,15 @@ describe("the hero", () => {
     assert.equal(heroOf(as(green, { reason: "silent", stale: false }), now).bin, null);
     assert.equal(heroOf(as(green, { reason: "on_time", stale: true }), now).bin, "sharp_up");
   });
+  it("keeps the hand on a red, silent display, whose call is silent (the server's reason is needs_terry)", () => {
+    const bin = red.metrics.trend_bin;
+    assert.ok(bin !== null);
+    const silentRed = as(red, { reason: "needs_terry", stale: true, updated_at: now - 1800 });
+    const hero = heroOf(silentRed, now);
+    assert.equal(hero.call, "Agent silent for 30m");
+    assert.equal(hero.bin, bin);
+    assert.match(hero.label ?? "", /^RTR · /u);
+  });
   it("gives a red display the call it would have without its ask, in api.md 6.6's order (UX-249)", () => {
     const ask = { color: "red" as const, reason: "needs_terry" as const, needs_me: "Choose" };
     const cases: [Milestone, string][] = [

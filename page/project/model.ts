@@ -43,6 +43,11 @@ export type CallReason = Exclude<Reason, "needs_terry">;
  * The reason a red display's hero gives: the first row after `needs_terry` in api.md 6.6's table that the milestone
  * matches. The server gives only `needs_terry` for a red milestone, and the table says the hero shows this call
  * (UX-249), so this is the one place the page reads the table's rows. Every other display gives the server's reason.
+ *
+ * This walks the rows that `verdict` in `server/metrics/state.ts` walks, a second copy of one rule (2.0's code review,
+ * fable 10). The copy is forced by the wire format and stays: the state body carries one reason per milestone, and for
+ * a red one that is `needs_terry`, so the page has no other way to the call. A change to the table's order MUST be
+ * made in both.
  */
 function redCall(m: Milestone): CallReason {
   const ratio = m.mode === "ratio";
@@ -135,7 +140,9 @@ export function heroOf(m: Milestone, now: number): Hero {
   const text = rtr.toFixed(2);
   const big = { head: text.slice(0, -1), last: text.slice(-1) };
   const bin = m.metrics.trend_bin;
-  if (bin === null || reason === "silent" || reason === "done") {
+  // The hand follows the server's own reason, not the hero's call: a red, silent milestone's call is silent, and its
+  // hero still draws the hand, as 1.0's does (docs/proofs/look.md, "Found on the way").
+  if (bin === null || m.reason === "silent" || m.reason === "done") {
     return { big, bin: null, label: "RTR", call };
   }
   return { big, bin, label: `RTR · ${binWords(bin).toLowerCase()}`, call };

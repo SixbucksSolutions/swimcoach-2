@@ -3,27 +3,18 @@ import type { VNode } from "preact";
 import type { TrendBin } from "../../shared/contract.ts";
 import { binWords } from "./words.ts";
 
-/** Where each bin points, in degrees clockwise from 3 o'clock (UX-057 to UX-061). */
-const ANGLE: { readonly [B in TrendBin]: number } = {
-  sharp_up: -90,
-  up: -45,
-  flat: 0,
-  down: 45,
-  sharp_down: 90,
-};
-
 /**
  * svg.hand with its aria-label, drawn pointing at its hour (UX-057 to UX-062). Placing it by the last digit is the
  * caller's.
  */
 export function Hand(props: { readonly bin: TrendBin }): VNode {
-  // Drawn flat in a 24-unit square, its tip inked to 21, then turned about the square's center, so that the
-  // element's box is always the whole square (page-hooks.md, ".pc svg.hand").
+  // Drawn flat, pointing at 3 o'clock, in a 24-unit square: a shaft from 4 to 19 on the middle line and two arms at
+  // 45 degrees, from 6 and 18 back to the tip, so that the round join inks the tip to 21 (page-hooks.md, ".pc
+  // svg.hand"). The style sheet turns the whole square to its hour by the class turn-<bin> (page/frame/frame.css),
+  // so the element's box is the square, turned. Measured on 1.0 as boxes and pixels (docs/proofs/look.md).
   return (
-    <svg class="hand" viewBox="0 0 24 24" role="img" aria-label={binWords(props.bin)}>
-      <g transform={`rotate(${String(ANGLE[props.bin])} 12 12)`}>
-        <path d="M4 12H19.6M14.4 6.8L19.6 12L14.4 17.2" />
-      </g>
+    <svg class={`hand turn-${props.bin}`} viewBox="0 0 24 24" role="img" aria-label={binWords(props.bin)}>
+      <path d="M4 12H19M13 6L19 12L13 18" />
     </svg>
   );
 }

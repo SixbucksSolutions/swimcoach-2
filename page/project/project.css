@@ -117,36 +117,11 @@ section.page > .back {
   display: block;
 }
 
-/* The hand is 0.8em square, centered on the way it points from the last digit: straight up or down it clears the
-   digit's box by nothing, and straight right by 0.083em, inside the hero's reach. */
+/* The hand turns about the last digit's center (page/frame/frame.css, svg.hand). */
 .back ~ * .big svg.hand {
   position: absolute;
-  top: calc(50% - 0.4em);
-  left: calc(50% - 0.4em);
-  width: 0.8em;
-  height: 0.8em;
-}
-
-.back ~ * .big.at-sharp_up svg.hand {
-  top: calc(-0.8em);
-}
-
-.back ~ * .big.at-up svg.hand {
-  top: calc(50% - 0.4em - 0.7071 * (50% + 0.4em));
-  left: calc(50% - 0.4em + 0.7071 * (50% + 0.483em));
-}
-
-.back ~ * .big.at-flat svg.hand {
-  left: calc(100% + 0.083em);
-}
-
-.back ~ * .big.at-down svg.hand {
-  top: calc(50% - 0.4em + 0.7071 * (50% + 0.4em));
-  left: calc(50% - 0.4em + 0.7071 * (50% + 0.483em));
-}
-
-.back ~ * .big.at-sharp_down svg.hand {
-  top: 100%;
+  top: 50%;
+  left: 50%;
 }
 
 .back ~ .hero .lab {

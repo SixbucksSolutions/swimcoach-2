@@ -117,11 +117,12 @@
 /* ---- The RTR and its clock hand (UX-057 to UX-067, UX-145, UX-146) ----
    The RTR is the largest size, between 18 and 52 px, that keeps a vertical hand 16 px from the Card's edge: the hand
    reaches 1.3 em from the RTR's center, which is the Card's. The Card's height is its own, read through its container
-   (cqh, of its content box, 24 px less than the Card): half of it less 16 px is 50cqh less 4 px. The hand is a 0.75 em
-   square whose center is 0.925 em from the last digit's center, so a 3 o'clock hand's inked tip (21 of its 24 units) is
-   1.20625 em right of it. The block's right padding, 0.883 em, is 1.0's, measured as a computed style
-   (docs/proofs/look.md); it puts that tip within 0.006 em of the Card's 18 px padding edge. The hand's size and place
-   are 2.0's own until turn 6. The line box is the page's 1.35; the glyphs sit at its middle whatever its height. */
+   (cqh, of its content box, 24 px less than the Card): half of it less 16 px is 50cqh less 4 px. The hand is a 0.8 em
+   square whose center is 0.9 em from the last digit's center, both measured on 1.0 (docs/proofs/look.md), so a 3
+   o'clock hand's inked tip (21 of its 24 units) is 1.2 em right of it. The block's right padding, 0.883 em, is 1.0's,
+   measured as a computed style; with the digit 0.317 em wide each side of its center, it puts that tip within 0.001 em
+   of the Card's 18 px padding edge. The line box is the page's 1.35; the glyphs sit at its middle whatever its
+   height. */
 
 .ov .pc .rt {
   position: relative;
@@ -144,37 +145,11 @@
   display: block;
 }
 
+/* The hand turns about the last digit's center (page/frame/frame.css, svg.hand). */
 .ov .pc svg.hand {
   position: absolute;
-  top: calc(50% - 0.375em + var(--hand-y));
-  left: calc(50% - 0.375em + var(--hand-x));
-  width: 0.75em;
-  height: 0.75em;
-}
-
-.ov .pivot.to-sharp_up {
-  --hand-x: 0em;
-  --hand-y: -0.925em;
-}
-
-.ov .pivot.to-up {
-  --hand-x: 0.654em;
-  --hand-y: -0.654em;
-}
-
-.ov .pivot.to-flat {
-  --hand-x: 0.925em;
-  --hand-y: 0em;
-}
-
-.ov .pivot.to-down {
-  --hand-x: 0.654em;
-  --hand-y: 0.654em;
-}
-
-.ov .pivot.to-sharp_down {
-  --hand-x: 0em;
-  --hand-y: 0.925em;
+  top: 50%;
+  left: 50%;
 }
 
 /* ---- The GO CODE REVIEW line (UX-175) ---- */
