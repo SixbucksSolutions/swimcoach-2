@@ -111,6 +111,9 @@ describe("parsing, in Commander's words", () => {
       [["stop", "-m", "M"], "Required option '-p, --project <name>' not specified\n"],
       [["stop", "-p", "a", "-m", "b", "x"], "Too many arguments for 'stop'. Expected 0 arguments but got 1: x.\n"],
       [["report", "-f", "a", "-p", "x"], "Option '-f, --file <path|->' cannot be used with option '-p, --project <name>'\n"],
+      // Commander 15.0.0, as 1.0 ships it: "-1E5" is an unknown option, where 15.1 reads it as a number.
+      [["stop", "-p", "a", "-m", "b", "-1E5"], "Unknown option '-1E5'\n"],
+      [["stop", "-p", "a", "-m", "b", "-1e5"], "Too many arguments for 'stop'. Expected 0 arguments but got 1: -1e5.\n"],
     ];
     for (const [argv, words] of cases) {
       const ran = await run(argv);
@@ -300,12 +303,30 @@ describe("the config file", () => {
       [new Uint8Array([0xff]), "The config file c.json is missing or cannot be read as UTF-8."],
       ["{", "The config file c.json is not valid JSON."],
       ["[]", "The config file c.json must hold one JSON object."],
-      ['{"url":"http://x"}', "The config file c.json lacks a non-empty string for: access_client_id."],
+      ["{}", "The config file c.json lacks a non-empty string for: url, access_client_id, access_client_secret."],
+      ['{"url":"http://x"}', "The config file c.json lacks a non-empty string for: access_client_id, access_client_secret."],
+      ['{"access_client_secret":"s"}', "The config file c.json lacks a non-empty string for: url, access_client_id."],
+      ['{"url":"","access_client_id":"i","access_client_secret":"s"}', "The config file c.json lacks a non-empty string for: url."],
+      ['{"url":5,"access_client_id":"i","access_client_secret":"s"}', "The config file c.json lacks a non-empty string for: url."],
+      ['{"url":"http://x","access_client_id":null,"access_client_secret":"s"}', "The config file c.json lacks a non-empty string for: access_client_id."],
+      ['{"url":"http://x","access_client_id":"i","access_client_secret":""}', "The config file c.json lacks a non-empty string for: access_client_secret."],
+      ['{"url":"nope","access_client_id":"","access_client_secret":"s"}', "The config file c.json lacks a non-empty string for: access_client_id."],
       [`{"url":"ftp://x","access_client_id":"i","access_client_secret":"${SECRET}"}`, 'The key "url" in c.json is not an http or https address.'],
+      ['{"url":"///","access_client_id":"i","access_client_secret":"s"}', 'The key "url" in c.json is not an http or https address.'],
+      ['{"url":" ","access_client_id":"i","access_client_secret":"s"}', 'The key "url" in c.json is not an http or https address.'],
+      [`\uFEFF\uFEFF\uFEFF${CONFIG}`, "The config file c.json is not valid JSON."],
+      [`\uFEFF \uFEFF${CONFIG}`, "The config file c.json is not valid JSON."],
     ];
     for (const [content, words] of cases) {
       const ran = await run([...STOP, "-c", "c.json"], content === undefined ? {} : { files: { "c.json": content } });
       assert.deepEqual([ran.code, ran.stderr, ran.sent.length], [6, `${words}\n`, 0]);
+    }
+  });
+
+  test("reads a config file that starts with up to two byte order marks, as 1.0 does", async () => {
+    for (const marks of ["", "\uFEFF", "\uFEFF\uFEFF"]) {
+      const ran = await run([...STOP, "-c", "c.json"], { files: { "c.json": `${marks}${CONFIG}` } });
+      assert.deepEqual([ran.code, ran.stderr, ran.sent.length], [0, "", 1], JSON.stringify(marks));
     }
   });
 });

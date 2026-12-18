@@ -136,8 +136,8 @@ export function configWords(problem: ConfigProblem): string {
       return "It is not a JSON object.";
     case "bad_url":
       return 'Its "url" is not an http: or https: URL.';
-    case "missing_key":
-      return `It has no string "${problem.key}".`;
+    case "missing_keys":
+      return `It has no non-empty string ${problem.keys.map((key) => `"${key}"`).join(", ")}.`;
   }
 }
 

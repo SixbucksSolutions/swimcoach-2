@@ -294,7 +294,7 @@ export interface CliConfig {
 /** Why a config file cannot be used (cli.md 5). Each caller puts it in its own words; the command exits 6 on any. */
 export type ConfigProblem =
   | { readonly kind: "unreadable" | "not_utf8" | "not_json" | "not_object" | "bad_url" }
-  | { readonly kind: "missing_key"; readonly key: keyof CliConfig };
+  | { readonly kind: "missing_keys"; readonly keys: readonly (keyof CliConfig)[] };
 
 export type ConfigRead =
   | { readonly ok: true; readonly config: CliConfig }
@@ -316,8 +316,10 @@ function problem(found: ConfigProblem): ConfigRead {
 }
 
 /**
- * `bytes` is the file's content, or null when it is missing or cannot be read. A leading byte order mark is accepted.
- * A key is missing when it is absent or not a string. The url MUST parse, and be http: or https:.
+ * `bytes` is the file's content, or null when it is missing or cannot be read. Up to two leading byte order marks are
+ * accepted, as 1.0 accepts them; a third is not valid JSON. A key is missing when it is absent, not a string, or empty,
+ * and every missing key is named, in the order of KEYS, before the url is checked. The url MUST parse, and be http: or
+ * https:.
  */
 export function readConfig(bytes: Uint8Array | null): ConfigRead {
   if (bytes === null) {
@@ -325,7 +327,7 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
   }
   let text: string;
   try {
-    text = new web.TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    text = new web.TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/u, "");
   } catch {
     return problem({ kind: "not_utf8" });
   }
@@ -338,13 +340,19 @@ export function readConfig(bytes: Uint8Array | null): ConfigRead {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return problem({ kind: "not_object" });
   }
+  const record = value as Readonly<Record<string, unknown>>;
   const found: Record<string, string> = {};
+  const missing: (keyof CliConfig)[] = [];
   for (const key of KEYS) {
-    const entry: unknown = (value as Record<string, unknown>)[key];
-    if (typeof entry !== "string") {
-      return problem({ kind: "missing_key", key });
+    const entry = record[key];
+    if (typeof entry === "string" && entry !== "") {
+      found[key] = entry;
+    } else {
+      missing.push(key);
     }
-    found[key] = entry;
+  }
+  if (missing.length > 0) {
+    return problem({ kind: "missing_keys", keys: missing });
   }
   const url = (found.url ?? "").replace(/\/+$/u, "");
   let protocol: string;

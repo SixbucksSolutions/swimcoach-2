@@ -455,7 +455,7 @@ describe("the carry-over between two stand-in services", () => {
       ["array.json", "[]", /It is not a JSON object\./u],
       ["text.json", "url=", /It is not JSON\./u],
       ["ftp.json", JSON.stringify({ url: "ftp://x", access_client_id: "a", access_client_secret: "b" }), /"url" is not/u],
-      ["nokey.json", JSON.stringify({ url: "http://x" }), /It has no string "access_client_id"\./u],
+      ["nokey.json", JSON.stringify({ url: "http://x" }), /It has no non-empty string "access_client_id", "access_client_secret"\./u],
     ];
     for (const [name, content, words] of cases) {
       const path = join(folder, name);

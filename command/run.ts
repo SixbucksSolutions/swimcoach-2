@@ -182,8 +182,8 @@ function configWords(path: string, problem: ConfigProblem): string {
       return `The config file ${path} is not valid JSON.`;
     case "not_object":
       return `The config file ${path} must hold one JSON object.`;
-    case "missing_key":
-      return `The config file ${path} lacks a non-empty string for: ${problem.key}.`;
+    case "missing_keys":
+      return `The config file ${path} lacks a non-empty string for: ${problem.keys.join(", ")}.`;
     case "bad_url":
       return `The key "url" in ${path} is not an http or https address.`;
   }
