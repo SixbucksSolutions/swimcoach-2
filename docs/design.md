@@ -770,6 +770,15 @@ departed display's class and its dot's class and label (section 2.16), drawing a
 and calling the draw and warn hooks around it, the desktop column, the iPad's mark and scale, the breath of
 `#health i` and of every `.breath`, the palette's tokens, and the shared words and clock hand of `page/kit/`.
 
+**Before the first good poll the strip has no display and no dot**, as 1.0 draws neither while the box waits
+([`docs/proofs/look.md`](proofs/look.md), `overview-waiting`).
+
+**Its decisions are pure modules beside `frame.tsx`, each with a Node test** (localswim #0147): `answer.ts`,
+`breath.ts`, `device.ts`, `fade.ts`, `health.ts`, `poll.ts`, `reloads.ts` and `strip.ts`. `views.tsx` draws the
+Status line, the strip and the dots, and `frame.tsx` holds the page's state and applies the decisions to it. The
+values the script writes as well as `frame.css` or `index.html` (the breaths' names and cycle, the displays' gray,
+the phone's viewport) are checked against each other by `frame-css.test.ts`, so they MUST NOT drift apart.
+
 **MUST NOT know:** what is on a Card or a project display, what an ask is, the chime, the wake lock, how the
 overview's cards move, or how a departed display counts down. It reaches each of those only through the frozen
 interfaces below.

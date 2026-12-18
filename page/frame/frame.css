@@ -84,7 +84,8 @@ html.loading body {
   padding: 10px 14px 8px;
 }
 
-/* The header's line heights are inherited, 1.35, as 1.0's computed line-height is (docs/proofs/look.md). */
+/* The header's line heights are inherited, 1.35, as 1.0's computed line-height is. The h1 itself has the pointer, the
+   gap between the mark and the wordmark too, as 1.0's computed cursor is (docs/proofs/look.md). */
 header h1 {
   display: flex;
   align-items: center;
@@ -93,6 +94,7 @@ header h1 {
   margin: 0 auto 0 0;
   font-size: inherit;
   font-weight: inherit;
+  cursor: pointer;
 }
 
 #brand {

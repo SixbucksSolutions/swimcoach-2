@@ -7,7 +7,7 @@ import type { Milestone, StateBody } from "../../shared/contract.ts";
 import { milestoneKey } from "../../shared/contract.ts";
 import type { Departures, DisplayEntry } from "../departed/api.ts";
 import { OVERVIEW } from "./api.ts";
-import { dotViews, glideEnded, heldIndex, sectionClass, titleOf } from "./strip.ts";
+import { arrowStep, displaysFor, dotViews, glideEnded, heldIndex, restIndex, sectionClass, titleOf } from "./strip.ts";
 
 const BODY = JSON.parse(
   readFileSync(new URL("../../contract/schemas/examples/state.afternoon.json", import.meta.url), "utf8"),
@@ -126,5 +126,60 @@ describe("glideEnded", () => {
   it("ends a glide whose target is out of reach once it stops", () => {
     assert.equal(glideEnded(1440, 3 * WIDTH, "scroll"), false);
     assert.equal(glideEnded(1440, 3 * WIDTH, "scrollend"), true);
+  });
+});
+
+describe("displaysFor", () => {
+  it("draws no display before the first good poll, as 1.0 draws neither a display nor a dot (look.md)", () => {
+    assert.deepEqual(displaysFor([], null, OVERVIEW, keepsViewed), []);
+    assert.deepEqual(dotViews(displaysFor([], null, OVERVIEW, keepsViewed), 0), []);
+  });
+
+  it("draws the overview first and a display for each milestone from the first good poll on", () => {
+    const after = displaysFor([], BODY, OVERVIEW, keepsViewed);
+    assert.deepEqual(
+      after.map((entry) => entry.key),
+      [OVERVIEW, ...BODY.milestones.map((milestone) => milestoneKey(milestone.project, milestone.milestone))],
+    );
+    assert.deepEqual(heldIndex([], after, OVERVIEW), { was: -1, now: 0 });
+  });
+
+  it("hands the displays it had to Departures.next", () => {
+    const [first] = BODY.milestones;
+    assert.ok(first);
+    const before = [OVERVIEW_ENTRY, entryOf(first)];
+    const gone = { ...BODY, milestones: BODY.milestones.filter((milestone) => milestone !== first) };
+    const after = displaysFor(before, gone, entryOf(first).key, keepsViewed);
+    assert.deepEqual(after[1], entryOf(first, true));
+  });
+});
+
+describe("restIndex", () => {
+  const WIDTH = 402;
+
+  it("is the nearest whole display under the scroll", () => {
+    assert.equal(restIndex(0, WIDTH, 4), 0);
+    assert.equal(restIndex(WIDTH, WIDTH, 4), 1);
+    assert.equal(restIndex(1.4 * WIDTH, WIDTH, 4), 1);
+    assert.equal(restIndex(1.5 * WIDTH, WIDTH, 4), 2);
+  });
+
+  it("stays between the first display and the last", () => {
+    assert.equal(restIndex(-30, WIDTH, 4), 0);
+    assert.equal(restIndex(9 * WIDTH, WIDTH, 4), 3);
+    assert.equal(restIndex(WIDTH, WIDTH, 0), 0);
+  });
+
+  it("is the first display while the strip has no width", () => {
+    assert.equal(restIndex(500, 0, 4), 0);
+  });
+});
+
+describe("arrowStep", () => {
+  it("steps right to the next display and left to the one before, and no other key steps", () => {
+    assert.equal(arrowStep("ArrowRight"), 1);
+    assert.equal(arrowStep("ArrowLeft"), -1);
+    assert.equal(arrowStep("ArrowUp"), 0);
+    assert.equal(arrowStep("Enter"), 0);
   });
 });
