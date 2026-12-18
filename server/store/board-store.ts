@@ -4,7 +4,9 @@
 // RFC 2119 keywords; the capitals are load-bearing.
 //
 // The tables are made when they are missing, so a new Durable Object needs no migration. A change to them MUST keep
-// reading what an earlier build of 2.0 stored, because nothing migrates the board.
+// reading what an earlier build of 2.0 stored, because nothing migrates the board. The one exception is the move to
+// the `sc2_` names below (localswim #0137): 2.0 had kept no board anyone needs. Its only data was test writes on
+// swimcoach-test, in an object those foreign tables had already made unusable.
 //
 // Every table and index the store makes MUST have a name that starts with `sc2_`, and the store MUST NOT read, change
 // or drop any other. For a moment after a deploy, another version's class can still run in 2.0's object and make its

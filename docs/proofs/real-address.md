@@ -9,12 +9,17 @@ RFC 2119 keywords; the capitals are load-bearing.
 
 ## The answer
 
-**Not proven yet.** Two runs on 2026-12-18 passed steps 0 to 4 as written and failed step 5 with a `500`, and 1.0
-was put back after each. Run 2's log showed why ([The keeper's run](#the-keepers-run)). For a few seconds after the
-deploy, 2.0's object still ran 1.0's class, which made its own tables there, under the plain names 2.0's store then
-used. Once the object ran 2.0's class, `CREATE TABLE IF NOT EXISTS` kept those tables, and 2.0's queries failed on
-them. **This pull request changes 2.0's store so that it cannot happen again:** every table and index it makes is
-named `sc2_` (design 2.5), and its tests run it beside such tables. Run 3 is to come.
+**Proven, by run 3 on 2026-12-18 at commit `6f9df29`, from 10:08am to 10:16am EST.** 2.0 served `swimcoach-test`'s
+real address behind the real Cloudflare Access, with the test clock off, and the API suite's clock-free tier passed
+there, 41 of 41. The store's `sc2_` names held beside the tables 1.0's class had left in 2.0's object, and the brief
+overlap of the two versions after the deploy cost no `500` this time. 1.0 was then put back
+([The keeper's run](#the-keepers-run)).
+
+Runs 1 and 2 failed at step 5, and run 2's log showed why. 18 seconds after the deploy, 2.0's object still ran
+1.0's class, and by 48 seconds it ran 2.0's. 2.0's object held tables 1.0's class had made, under the plain names
+2.0's store then used, in run 2's first seconds or already in run 1. `CREATE TABLE IF NOT EXISTS` kept those tables,
+and 2.0's queries failed on them. **This pull request changes 2.0's store so that it cannot happen again:** every
+table and index it makes is named `sc2_` (design 2.5), and its tests run it beside such tables.
 
 ## What it proves
 
@@ -152,7 +157,10 @@ Type the probe in full: it is the one-line `node -e` command in step 5. Expected
 and a `State:` status other than `200`. The swap proof found `swimcoach-test` running 1.0's 2026-11-14 build, which
 serves `/api/2026-11-14` and not `/api/2026-12-15`, so `404` is expected. If the first line says `false`,
 `cli-test.json` names another Worker: stop and report it. A `302`, `401` or `403` means Access did not let the token
-through: stop and report it.
+through: stop and report it. Run 3 read `State: 404; with the test clock header: 404` here.
+
+- **Run this block once.** Run again, it rewrites `2-live-version.json` with whatever version is live then. Where a
+  later step says to run step 2's probe, run the `node -e` line alone.
 
 ## 3. Check `env.test` against the live version record
 
@@ -282,14 +290,17 @@ Host is swimcoach-test: true
 State: 200; with the test clock header: 400
 ```
 
-- **If the first status is `404` or `500`, wait 30 seconds, and run the probe again, up to 10 times: 5 minutes in
-  all**, as long as Wrangler's longest deferred update of a Durable Object's code. Wait with this, which works
+- **If the first status is `404` or `500`, or the line is a mixed pair, wait 30 seconds, and run the probe again, up
+  to 10 times: 5 minutes in all**, as long as Wrangler's longest deferred update of a Durable Object's code. Wait with this, which works
   without a console too, where cmd's `timeout` was refused:
 
 ```bat
 powershell -NoProfile -Command Start-Sleep 30
 ```
 
+- **A mixed pair**, one `200` and one `404` in a single probe line, means both versions still answer, each request
+  reaching one or the other. It counts as not yet, and is retried like a `404`. Run 3's first probe read
+  `State: 200; with the test clock header: 404`, and the next read `200` and `400`.
 - **The first tries after the deploy MAY be `500`, for up to a minute or two.** `404` is 1.0 still answering. A
   `500` whose log entry in `tail.txt` says `The RPC receiver does not implement the method "state"` is 2.0's Worker
   calling the board's Durable Object while that object still runs 1.0's class (run 2). That is expected, and the
@@ -336,13 +347,14 @@ MAY draw `✔` and `ℹ` as other characters; the counts and the exit status are
 ## 7. Put 1.0 back, pass or fail
 
 **Whatever step 6 showed, put 1.0 back now** by [Putting 1.0 back](#putting-10-back), in the first window, and run
-step 2's probe once more, as it says. If 1.0 has already been put back because an earlier step failed, that is this
-step. Then end the log of step 3a with Ctrl+C.
+step 2's probe, the `node -e` line alone, once more, as it says. If 1.0 has already been put back because an earlier
+step failed, that is this step. Then end the log of step 3a with Ctrl+C.
 
 - 1.0's board object sets a daily alarm, and while 2.0 is deployed it could wake under 2.0's class
   ([What is left](#what-is-left-on-swimcoach-test-afterwards)). So 2.0 MUST NOT stay on `swimcoach-test` after
   the run. Turn 5 (#0139) deploys 2.0 there again.
-- Expected: `8-status.txt` shows `%BEFORE%` alone at 100%, and the probe's `State:` reads as it did in step 2.
+- Expected: `8-status.txt` shows `%BEFORE%` alone at 100%, and the probe reads as it did in step 2,
+  `State: 404; with the test clock header: 404`, once 1.0 alone answers. Until then it is retried as step 5 retries.
 
 ## 8. Report
 
@@ -377,9 +389,10 @@ for the minutes between step 4 and step 7. The plan's turn 5 (#0139) deploys the
   is no longer there.
 - 2.0's own board object, `swimcoach-2.0-board`, stays in the namespace. Its `sc2_` tables hold no milestone after a
   pass, since the tier stopped what it wrote; after a failure, at most what the suite wrote before it stopped.
-- **That object also holds the tables 1.0's class made in it** in runs 1 and 2, and MAY again in the first seconds
-  after any deploy. 2.0's store ignores them: it never reads, changes or drops a table not named `sc2_` (design 2.5).
-  Nothing removes them.
+- **That object also holds the tables 1.0's class made in it** in runs 1 and 2. 1.0's class MAY run in it again, and
+  not only in the first seconds after a deploy: 2.0's `Board` sets a daily alarm, so once 1.0 is put back, that
+  alarm fires under 1.0's class within about a day. 2.0's store ignores what 1.0's class makes there: it never reads,
+  changes or drops a table not named `sc2_` (design 2.5). Nothing removes those tables.
 - **2.0 never opens 1.0's board object, or the swap proof's** (design 2.6). `swimcoach-test`'s 1.0 board object MAY
   still hold state from 1.0's earlier runs. 2.0 uses its own object, so the 41 cases see none of it.
 - **But 1.0's board object sets a daily alarm**, so in the minutes 2.0 is deployed it could wake under 2.0's class,
@@ -440,7 +453,9 @@ type "%REC%\8-versions-deploy.txt"
    **MUST NOT deploy anything from 1.0's checkout to fix it:** on `swimcoach-test` that would be a one-way upgrade
    (the swap proof's runbook). Production is not involved, so `swimcoach-test` can wait for Terry.
 
-Then run step 2's probe once more. Expected: `State:` the same status as in step 2. The swap proof showed a rollback
+Then run step 2's probe, the `node -e` line alone, once more. Expected: the same line as in step 2,
+`State: 404; with the test clock header: 404`. A mixed pair, one `200` and one `404`, means 2.0 still answers some
+requests: wait 30 seconds as step 5 does, and run it again, up to 10 times. Report each line with its time. The swap proof showed a rollback
 across another Worker's deploy is allowed, and that 1.0's board came back as it was after the swap proof's stand-in.
 Whether it does after 2.0's class has run is the open question of [What is left](#what-is-left-on-swimcoach-test-afterwards).
 
@@ -472,16 +487,44 @@ from 9:47:05am to 9:47:15am. The log of step 3a held these errors from 2.0, the 
 | 9:47:33am | `The request failed unexpectedly. TypeError: The RPC receiver does not implement the method "state".` |
 | Nine tries, 9:48:03am to 9:52:07am | `The request failed unexpectedly. Error: no such column: needs_me at offset 135: SQLITE_ERROR` |
 
-- **The first error:** 18 seconds after the deploy, the object still ran 1.0's class, which has no `state` method.
-  That class also made its own tables in 2.0's object, `swimcoach-2.0-board`.
-- **The other nine:** once the object ran 2.0's class, its store's `CREATE TABLE IF NOT EXISTS` kept the tables the
-  old class had made under the same plain names, and 2.0's queries failed on their columns. Run 1 had done the same,
-  so the object already held them.
+- **The first error, the only one from the old class:** 18 seconds after the deploy, the object still ran 1.0's
+  class, which has no `state` method. 1.0's class made its own tables in 2.0's object, `swimcoach-2.0-board`, in
+  run 2's first seconds or already in run 1: the log cannot tell which.
+- **The other nine:** by 48 seconds after the deploy the object ran 2.0's class. Its store's `CREATE TABLE IF NOT
+  EXISTS` kept the tables the old class had made under the same plain names, and 2.0's queries failed on their
+  columns.
 - **1.0 was put back** by [Putting 1.0 back](#putting-10-back), and step 6 did not run.
 - **The fix is in this pull request:** the store's tables and indexes are named `sc2_`, and its tests, over
   `node:sqlite` and in a Durable Object under workerd, plant tables named as the old ones, with other columns and a
   row each, and show the store works beside them and leaves them as they were.
 
-### Run 3
+### Run 3: passed, and 1.0 put back
 
-**Not run yet.** The keeper's output goes here, with every address and identifier removed, in this pull request.
+At commit `6f9df293a96e5d45c3c056c82361910d72c0f610`, on 2026-12-18, from 10:08am to 10:16am EST, with Wrangler
+4.176.0 and Node v26.13.0, as the keeper reported it through the architect with every identifier removed.
+
+| Step | Time | What it showed |
+| --- | --- | --- |
+| 0 to 3 | From 10:08am | As in runs 1 and 2. The check printed `ACCESS_AUD deployed: env.test` |
+| 3a | 10:09am | The tail connected |
+| 4 | 10:11:42am to 10:11:53am | `wrangler exit 0`. One new version at 100%, with the whole message. Its record: `SWIMCOACH_TEST_CLOCK` `off`, `compatibility_date` `2026-12-16` |
+| 5 | 10:11:56am | `State: 200; with the test clock header: 404`: a mixed pair, the plain request reaching 2.0 and the other still 1.0 |
+| 5 | 10:12:18am | `State: 200; with the test clock header: 400`: passed |
+| 6 | 10:14:38am | `suite exit 0`, about 34.4 seconds: `ℹ tests 41`, `ℹ pass 41`, `ℹ fail 0` |
+| 7 | 10:15:20am | The rollback: `wrangler exit 0`, `deployed to 100% of traffic`, the message `localswim 0137: back to 1.0`, and 1.0's version alone at 100% |
+| 7 | 10:15:28am | `State: 200; with the test clock header: 404`: a mixed pair again, 2.0 still answering the plain request as 1.0 took over |
+| 7 | 10:15:46am, 10:15:57am, 10:16:08am | `State: 404; with the test clock header: 404` each time, as in step 2 |
+
+- **The Worker's log:** 91 entries, with no error, no exception and no `does not implement the method`. They were
+  the probe's and the suite's requests: `GET` of the state with `Board.state` `Ok`, the first at 10:11:55am, and the
+  suite's reports and stops with `Board.stop` `Ok`, the last at 10:14:39am.
+- **No `500` at all this run.** The two versions overlapped for a few seconds after the deploy and after the rollback,
+  shown by the mixed pairs, and each request was answered whole by one or the other.
+- **Where the run differed from this document:**
+  - The document's rule retried only a first status of `404` or `500`. So the keeper retried the mixed pair once by
+    hand, after 15 seconds. Step 5 now retries a mixed pair too, and step 7's probe after the rollback retries until
+    it reads `404` and `404`.
+  - The keeper's own script found the document's code blocks by number, and the new block of step 3a shifted them. It
+    ran each step's exact text.
+  - For step 7's probe, the keeper ran step 2's whole block again, which rewrote `2-live-version.json` with 1.0's
+    record. Step 2 now says to run that block once, and later steps say to run its `node -e` line alone.

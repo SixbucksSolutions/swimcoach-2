@@ -59,6 +59,7 @@ export class Board extends DurableObject<ProofEnv> {
 
   /** Writes a sample row inside the adapter's transaction, then throws: the row MUST NOT stay. */
   failPartWay(): string {
+    void this.#store;
     const sql = durableSql(this.ctx.storage);
     try {
       sql.transaction(() => {
