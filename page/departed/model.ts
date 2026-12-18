@@ -4,6 +4,7 @@ import type { StateBody } from "../../shared/contract.ts";
 import { milestoneKey } from "../../shared/contract.ts";
 import type { DisplayKey } from "../frame/api.ts";
 import { OVERVIEW } from "../frame/api.ts";
+import { titleOf as milestoneTitle } from "../kit/words.ts";
 import type { DisplayEntry } from "./api.ts";
 
 /** How long a departed display counts down before the viewer goes back (UX-187, UX-188). */
@@ -59,7 +60,7 @@ export function nextTickMs(leftMs: number): number {
   return into === 0 ? MS_PER_SECOND : into;
 }
 
-/** The milestone's title, project then milestone (api.md 6.2). */
+/** The milestone's title, project then milestone, in the kit's words (api.md 6.2). */
 export function titleOf(entry: DisplayEntry): string {
-  return entry.milestone === null ? "" : `${entry.milestone.project} ${entry.milestone.milestone}`;
+  return entry.milestone === null ? "" : milestoneTitle(entry.milestone);
 }

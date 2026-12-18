@@ -7,6 +7,7 @@
 // failure with the same 401. The signature is verified by jose, never by code of this part.
 
 import { compactVerify, createLocalJWKSet, errors } from "jose";
+import { isRecord } from "../../shared/json.ts";
 import type { AccessCheck, AccessResult, AccessSettings, KeyFetch } from "./api.ts";
 
 /** The header Access adds to every request it lets through. Headers match names in any case. */
@@ -152,7 +153,7 @@ export function createCheck(settings: AccessSettings, fetchKeys: KeyFetch): Acce
     } catch {
       return fail("The claims are not UTF-8 JSON.");
     }
-    if (typeof claims !== "object" || claims === null || Array.isArray(claims)) {
+    if (!isRecord(claims)) {
       return fail("The claims are not a JSON object.");
     }
     const claim = (name: string): unknown => (Object.hasOwn(claims, name) ? Reflect.get(claims, name) : undefined);

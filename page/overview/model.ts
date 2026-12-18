@@ -3,7 +3,7 @@
 import type { Milestone, StateBody } from "../../shared/contract.ts";
 import { milestoneKey } from "../../shared/contract.ts";
 import type { Device, DisplayKey } from "../frame/api.ts";
-import { fmtCap, fmtDuration, fmtHours } from "../kit/words.ts";
+import { fmtCap, fmtHours, reasonWords, titleOf } from "../kit/words.ts";
 import type { OverviewModel, SlotGeometry, SlotItem } from "./api.ts";
 
 // The numbers below that overview.css also writes are this file's: style.test.ts holds the style sheet's to them.
@@ -39,10 +39,8 @@ export function slotCounts(device: Device): { readonly full: number; readonly ha
   return device === "tablet" ? { full: 4, half: 9 } : { full: 3, half: 6 };
 }
 
-/** The Title line: the project, a space, the milestone (UX-031). */
-export function titleOf(milestone: Milestone): string {
-  return `${milestone.project} ${milestone.milestone}`;
-}
+/** The Title line: the project, a space, the milestone (UX-031). The kit's, which every part writes it with. */
+export { titleOf };
 
 function keyOf(milestone: Milestone): DisplayKey {
   return milestoneKey(milestone.project, milestone.milestone);
@@ -109,12 +107,15 @@ export function figureOf(milestone: Milestone): CardFigure | null {
 }
 
 const MIDDLE_DOT = String.fromCharCode(0xb7);
-const SECONDS_PER_MINUTE = 60;
 
-/** The Detail blurb, or null for none (UX-038 to UX-042, UX-131, UX-148, UX-225, UX-270). `now` is the page's clock. */
-export function blurbOf(milestone: Milestone, now: number): string | null {
+/**
+ * The Detail blurb, or null for none (UX-038 to UX-042, UX-131, UX-148, UX-225, UX-270). `asOf` is the time a silent
+ * agent's age counts to; the caller chooses it. A Card names a reason in the kit's words, and only these reasons: the
+ * rest show no blurb.
+ */
+export function blurbOf(milestone: Milestone, asOf: number): string | null {
   if (milestone.reason === "silent") {
-    return `Agent silent for ${fmtDuration(now - milestone.updated_at)}`;
+    return reasonWords(milestone.reason, milestone, asOf);
   }
   if (milestone.mode === "count_and_time") {
     const hours = `${fmtHours(milestone.active_hours)} of ${fmtCap(milestone.cap_hours)} hrs`;
@@ -122,13 +123,10 @@ export function blurbOf(milestone: Milestone, now: number): string | null {
   }
   switch (milestone.reason) {
     case "running_late":
-      return "Running late";
     case "toss_up":
-      return "Toss-up";
     case "stalled":
-      return `No move in ${fmtDuration(milestone.active_minutes_since_move * SECONDS_PER_MINUTE)} of work`;
     case "too_early":
-      return "Too early to call";
+      return reasonWords(milestone.reason, milestone, asOf);
     default:
       return null;
   }

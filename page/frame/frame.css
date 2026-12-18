@@ -312,19 +312,42 @@ section.page.departed > :not(.gone-note) {
 
 /* ---- The clock hand, drawn by page/kit/hand.tsx ---- */
 
-/* stroke-width: 4 is measured: the computed stroke-width of the <path> in 1.0's hand, 4px in its 24-unit square
-   (docs/proofs/look.md). Every other value here is main's, 2.0's own. The hand's shape and place stay 2.0's until
-   turn 6 draws them from 1.0's measured boxes. */
+/* Measured on 1.0 as boxes, computed styles and pixels (docs/proofs/look.md, "The clock hand"): the hand is a 0.8 em
+   square, drawn with a 4-unit stroke in its 24 units, with round caps and joins. Its box's top left corner is where the
+   caller puts the last digit's center; the transform then centers the square there, turns it to its hour, and moves
+   it 0.9 em out the way it points. 1.0's computed transform for a straight-down hand at 52 px is
+   matrix(0, 1, -1, 0, -20.796875, 26.003124), which this writes as translate(-50%, -50%) rotate(90deg)
+   translate(0.9em). */
 svg.hand {
   display: block;
-  width: 24px;
-  height: 24px;
-  overflow: visible;
+  width: 0.8em;
+  height: 0.8em;
   fill: none;
   stroke: currentColor;
   stroke-width: 4;
   stroke-linecap: round;
   stroke-linejoin: round;
+  transform: translate(-50%, -50%) rotate(var(--hand-turn)) translate(0.9em);
+}
+
+svg.hand.turn-sharp_up {
+  --hand-turn: -90deg;
+}
+
+svg.hand.turn-up {
+  --hand-turn: -45deg;
+}
+
+svg.hand.turn-flat {
+  --hand-turn: 0deg;
+}
+
+svg.hand.turn-down {
+  --hand-turn: 45deg;
+}
+
+svg.hand.turn-sharp_down {
+  --hand-turn: 90deg;
 }
 
 /* ---- The desktop column (UX-153) ---- */

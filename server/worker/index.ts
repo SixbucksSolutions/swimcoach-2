@@ -22,12 +22,13 @@ function realNow(): number {
 }
 
 export class Board extends DurableObject<Env> {
-  readonly #store: BoardStore;
+  #store!: BoardStore;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.#store = new BoardStore(durableSql(ctx.storage));
     void ctx.blockConcurrencyWhile(async () => {
+      // The store migrates the board's tables as it opens, before any request reaches the object (design.md 2.5).
+      this.#store = new BoardStore(durableSql(ctx.storage));
       if ((await ctx.storage.getAlarm()) === null) {
         await ctx.storage.setAlarm(Date.now() + DAY_MS);
       }
