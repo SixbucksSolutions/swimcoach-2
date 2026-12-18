@@ -11,6 +11,9 @@ section.page > .gone-note {
   color: var(--text);
   font-size: 15px;
   font-weight: 600;
+  /* The notice is words, not figures. Without this it inherits body's tabular-nums, which spaces a name's hyphens and
+     digits ("cedar - lantern") and draws it unlike 1.0's notice (design/v1-reference/, project-departed.png). */
+  font-variant-numeric: normal;
 }
 
 .gone-note button {
