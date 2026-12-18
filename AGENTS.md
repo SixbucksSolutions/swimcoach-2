@@ -101,7 +101,7 @@ acceptance\cli\run.ts --command bin\swimcoach.cmd`. `check` runs:
 **Run by hand on this host, `node ci/run-claims.ts` MUST go through [`dev/webkit-slot.sh`](dev/webkit-slot.sh)**, as the
 table shows, because it installs WebKit and runs the browser suite's claimed cases.
 
-A pull request whose `check` fails MUST NOT merge. A branch is deleted when its pull request merges.
+A pull request whose `check` or `windows` fails MUST NOT merge. A branch is deleted when its pull request merges.
 
 ## The host
 
