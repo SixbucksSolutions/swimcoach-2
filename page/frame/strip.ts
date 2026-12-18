@@ -1,5 +1,6 @@
 // What the strip of displays and its dots show, from the displays `Departures.next` returns (page-hooks.md, "The
 // displays"; UX-113, UX-114, UX-124, UX-260; docs/design.md, section 2.16). Pure, so Node tests it as it is.
+import type { StateBody } from "../../shared/contract.ts";
 import type { DisplayEntry } from "../departed/api.ts";
 import type { DisplayKey } from "./api.ts";
 import { OVERVIEW } from "./api.ts";
@@ -63,4 +64,36 @@ export function heldIndex(
  */
 export function glideEnded(scrollLeft: number, target: number, event: "scroll" | "scrollend"): boolean {
   return event === "scrollend" || Math.abs(scrollLeft - target) <= 1;
+}
+
+/**
+ * The displays to draw: none before the first good poll, as 1.0 draws neither a display nor a dot while the box
+ * waits (docs/proofs/look.md, overview-waiting); after it, what `next` (Departures.next) makes of the body.
+ */
+export function displaysFor(
+  prev: readonly DisplayEntry[],
+  body: StateBody | null,
+  viewing: DisplayKey,
+  next: (prev: readonly DisplayEntry[], body: StateBody, viewing: DisplayKey) => readonly DisplayEntry[],
+): readonly DisplayEntry[] {
+  return body === null ? [] : next(prev, body, viewing);
+}
+
+/**
+ * The display at rest under the strip's scroll, or the one most in view during a glide: the nearest whole display,
+ * from the first to the last. A strip with no width yet is at the first.
+ */
+export function restIndex(scrollLeft: number, across: number, count: number): number {
+  if (across <= 0) {
+    return 0;
+  }
+  return Math.max(0, Math.min(count - 1, Math.round(scrollLeft / across)));
+}
+
+/** The arrow keys step through the displays: right to the next, left to the one before, and any other key none. */
+export function arrowStep(key: string): -1 | 0 | 1 {
+  if (key === "ArrowRight") {
+    return 1;
+  }
+  return key === "ArrowLeft" ? -1 : 0;
 }
