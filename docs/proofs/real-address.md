@@ -896,4 +896,5 @@ reload`, after 789 ms, with `Error: The page did not reveal itself within 6 s of
   per source file, through chains of imports, so its reload takes more round trips. That is 2.0's design, and no
   contract, ledger row or case asks for fewer requests.
 - **What a rerun shows:** the result depends on the network's latency at the time, so a rerun MAY pass or fail this
-  case, and the 401 case with it. The architect decides whether one is run.
+  case, and the 401 case with it. The architect decided on 2026-12-18 that none is run: the result would depend on the
+  latency of the moment. The harness's step budget is on Terry's list, 1.0's `docs/planning/2.0-questions.md` item 26.
