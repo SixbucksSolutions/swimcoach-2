@@ -52,17 +52,20 @@ says what that check expects.
 - **Wrangler MUST be the one 2.0 pins, 4.176.0, from the clone's own `node_modules`, and every `%WR%` line MUST run
   with the clone as the current folder.** `%WR%` runs it through the keeper's own wrapper, 1.0's
   `scripts\wrangler.ps1` on the laptop, which gives Wrangler the keeper's Cloudflare credentials for that one run and
-  runs `npx wrangler` in the current folder. This document names no credential. Step 1's `%WR% --version` is the
-  proof that it is the clone's Wrangler. If it prints anything but `4.176.0`, stop and tell the architect: 1.0's
-  Wrangler or configuration MUST NOT be what deploys.
-- **Arguments reach Wrangler through PowerShell's `-File`, and only the run's own checks show that they arrive as
-  typed.** cmd hands each argument to `powershell.exe`, and `-File` passes them to the script without parsing them as
-  PowerShell syntax. Windows PowerShell 5.1 still binds an argument that starts with a dash to a parameter of that
-  name, if the script declares one. This document's author has not read the wrapper, which is 1.0's code. So the run
-  checks instead: step 3's dry run shows whether `--env test` and `--var` arrived, and step 4's status shows whether
-  the message arrived in one piece.
-- **The wrapper's exit status is not necessarily Wrangler's.** The `wrangler exit` lines are recorded, but what Wrangler
-  printed and what `deployments status` shows decide each step.
+  runs `npx wrangler` in the current folder. This document names no credential. **The wrapper needs PowerShell 7**,
+  so `%WR%` runs it with `pwsh`, not `powershell`. **It never changes folder**, so a `%WR%` line run anywhere but
+  `%CLONE%` would not find the clone's Wrangler, and `npx` MAY fetch one from the registry. Step 1's `%WR% --version`
+  is the proof that it is the clone's Wrangler. If it prints anything but `4.176.0`, stop and tell the architect:
+  1.0's Wrangler or configuration MUST NOT be what deploys.
+- **How arguments reach Wrangler, by the keeper's reading of the wrapper on 2026-12-18:** it declares no parameters,
+  so every argument stays in `$args`, and it passes them on to `npx wrangler` in order, a spaced argument as one. Its
+  exit status is `npx`'s own, so Wrangler's code comes back. A missing credential file makes it exit 1 before
+  Wrangler runs. The run still checks what matters: step 3's dry run shows that `--env test` and `--var` arrived,
+  and step 4's status shows that the message arrived in one piece.
+- **A `--message` text MUST NOT contain `&`, `|`, `^`, `%`, `<`, `>` or a double quote.** `npx` is a `.cmd` file, so
+  cmd parses the arguments once more on the way to Wrangler. The messages in this document contain none of them.
+- **The `wrangler exit` lines count, but they do not decide alone.** What Wrangler printed and what `deployments
+  status` shows decide each step.
 - **A `.json` record written through the wrapper MAY hold a line that is not JSON**, such as a warning. It is still
   read with `type`, and the warning is reported with it.
 - **Nothing else SHOULD use `swimcoach-test` during the run.** The architect confirms that no suite is pointed at it
@@ -92,7 +95,7 @@ git -C "%CLONE%" checkout --detach %COMMIT%
 git -C "%CLONE%" rev-parse HEAD
 mkdir "%REC%"
 cd /d "%CLONE%"
-set "WR=powershell -NoProfile -ExecutionPolicy Bypass -File C:\Projects\swimcoach\scripts\wrangler.ps1"
+set "WR=pwsh -NoProfile -ExecutionPolicy Bypass -File C:\Projects\swimcoach\scripts\wrangler.ps1"
 node --version
 ```
 
