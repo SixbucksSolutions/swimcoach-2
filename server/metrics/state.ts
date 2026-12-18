@@ -1,63 +1,11 @@
-// api.md 6: the verdicts of one milestone, and the whole state body at a time. Pure: `now` is always an argument.
+// api.md 6: one milestone, with its verdict from shared/verdict.ts, and the whole state body at a time. Pure: `now` is
+// always an argument.
 import { asciiLower, needsMeSentence } from "../../shared/contract.ts";
-import type {
-  Color,
-  Feed,
-  Metrics,
-  Milestone,
-  Mode,
-  Reason,
-  SparkPoint,
-  StateBody,
-  Thresholds,
-} from "../../shared/contract.ts";
+import type { Feed, Milestone, Mode, SparkPoint, StateBody, Thresholds } from "../../shared/contract.ts";
 import { finishedOf, lanesFrom, totalOf } from "../../shared/lanes.ts";
+import { verdict } from "../../shared/verdict.ts";
 import type { MilestoneRecord, SampleRecord, TrackedMilestone } from "../records.ts";
 import { activeSeconds, metricsOf } from "./math.ts";
-
-/** What api.md 6.6's table reads. */
-export interface VerdictInputs {
-  readonly done: boolean;
-  readonly needs_me: string | null;
-  readonly stale: boolean;
-  readonly stalled: boolean;
-  readonly mode: Mode;
-  readonly active_hours: number;
-  readonly cap_hours: number;
-  readonly metrics: Pick<Metrics, "call" | "too_early">;
-}
-
-/** api.md 6.6: color and reason, first match wins. */
-export function verdict(inputs: VerdictInputs): { readonly color: Color; readonly reason: Reason } {
-  const ratio = inputs.mode === "ratio";
-  if (inputs.done) {
-    return { color: "done", reason: "done" };
-  }
-  if (inputs.needs_me !== null) {
-    return { color: "red", reason: "needs_terry" };
-  }
-  if (inputs.stale) {
-    return { color: "gray", reason: "silent" };
-  }
-  if (!ratio) {
-    return inputs.active_hours > inputs.cap_hours
-      ? { color: "yellow", reason: "over_budget" }
-      : { color: "green", reason: "under_budget" };
-  }
-  if (inputs.metrics.call === "running_late") {
-    return { color: "yellow", reason: "running_late" };
-  }
-  if (inputs.stalled) {
-    return { color: "yellow", reason: "stalled" };
-  }
-  if (inputs.metrics.call === "toss_up") {
-    return { color: "yellow", reason: "toss_up" };
-  }
-  if (inputs.metrics.too_early) {
-    return { color: "gray", reason: "too_early" };
-  }
-  return { color: "green", reason: "on_time" };
-}
 
 /** RTR to 4 decimals for spark. Ties MAY break either way (api.md 6.9). */
 function round4(value: number): number {

@@ -1,11 +1,14 @@
 // What a project's display shows, from the contract's own examples (UX-086, UX-092, UX-097 to UX-101, UX-140,
 // UX-226 to UX-231, UX-240 to UX-243, UX-249, UX-258, UX-259, UX-273, UX-276, UX-283).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import type { Milestone, StateBody } from "../../shared/contract.ts";
+import type { Call, Lanes, Milestone, Mode, Reason, StateBody } from "../../shared/contract.ts";
+import { CALLS, MODES } from "../../shared/contract.ts";
+import { verdict } from "../../shared/verdict.ts";
 import {
   barsOf,
+  callReason,
   chanceWords,
   chartOf,
   flagsOf,
@@ -255,5 +258,90 @@ describe("RTR today", () => {
 describe("the footer", () => {
   it("gives the last move, the last report and the agent (UX-091)", () => {
     assert.match(footOf(green), /^Last ticket move \d{1,2}:\d{2}[ap]m · reported \d{1,2}:\d{2}[ap]m by claude$/u);
+  });
+});
+
+/** The milestone as the state body holds it, without its ask, whose verdict is the call of api.md 6.6 (UX-249). */
+function serverCall(m: Milestone): Reason {
+  return verdict({ ...m, done: false, needs_me: null }).reason;
+}
+
+/** A copy of a milestone that is red for its ask, with the fields api.md 6.6 reads after the ask. */
+function redWith(
+  fields: Pick<Milestone, "stale" | "stalled" | "mode" | "active_hours" | "cap_hours">,
+  metrics: Pick<Milestone["metrics"], "call" | "too_early">,
+): Milestone {
+  return as(red, { ...fields, color: "red", reason: "needs_terry", needs_me: "Choose" }, metrics);
+}
+
+/** A golden fixture's newest report and what was found after it, now at its arrival (contract/fixtures/README.md). */
+interface Fixture {
+  readonly name: string;
+  readonly cap_hours: number;
+  readonly samples: readonly { readonly active_hours: number; readonly lanes: Lanes }[];
+  readonly expected: {
+    readonly stalled: boolean;
+    readonly mode: Mode;
+    readonly call: Call | null;
+    readonly too_early: boolean;
+    readonly reason: Reason;
+  };
+}
+
+describe("a red display's call and the server's verdict without the ask (UX-249, localswim #0153)", () => {
+  it("agree on every combination of the rows after the ask", () => {
+    let count = 0;
+    for (const stale of [false, true]) {
+      for (const stalled of [false, true]) {
+        for (const mode of MODES) {
+          for (const active_hours of [1.99, 2, 2.01]) {
+            for (const call of [null, ...CALLS] as (Call | null)[]) {
+              for (const too_early of [false, true]) {
+                const m = redWith({ stale, stalled, mode, active_hours, cap_hours: 2 }, { call, too_early });
+                assert.equal(callReason(m), serverCall(m), JSON.stringify({ stale, stalled, mode, active_hours, call }));
+                count += 1;
+              }
+            }
+          }
+        }
+      }
+    }
+    assert.equal(count, 192);
+  });
+  it("agree on all 39 golden fixtures, and give each one not done and with no ask its own reason", () => {
+    const folder = new URL("../../contract/fixtures/", import.meta.url);
+    const names = readdirSync(folder).filter((name) => name.endsWith(".json"));
+    assert.equal(names.length, 39);
+    for (const name of names) {
+      const fixture = JSON.parse(readFileSync(new URL(name, folder), "utf8")) as Fixture;
+      const newest = fixture.samples.at(-1);
+      assert.ok(newest !== undefined, name);
+      const { stalled, mode, call, too_early, reason } = fixture.expected;
+      const m = redWith(
+        { stale: false, stalled, mode, active_hours: newest.active_hours, cap_hours: fixture.cap_hours },
+        { call, too_early },
+      );
+      assert.equal(callReason(m), serverCall(m), name);
+      if (reason !== "done" && reason !== "needs_terry") {
+        assert.equal(callReason(m), reason, name);
+      }
+    }
+  });
+  it("agree on every milestone of the nine state examples, and give the rest the server's reason", () => {
+    const folder = new URL("../../contract/schemas/examples/", import.meta.url);
+    const names = readdirSync(folder).filter((name) => name.startsWith("state.") && name.endsWith(".json"));
+    assert.equal(names.length, 9);
+    for (const name of names) {
+      const body = JSON.parse(readFileSync(new URL(name, folder), "utf8")) as StateBody;
+      for (const m of body.milestones) {
+        const label = `${name}: ${m.project} ${m.milestone}`;
+        if (m.reason === "needs_terry") {
+          assert.equal(callReason(m), serverCall(m), label);
+        } else {
+          assert.equal(callReason(m), m.reason, label);
+          assert.equal(callReason(redWith(m, m.metrics)), serverCall(m), label);
+        }
+      }
+    }
   });
 });

@@ -1363,7 +1363,7 @@ README sends a reader for the local service.
 ```text
 bin/                    swimcoach, swimcoach.cmd                                   command
 command/                runCommand, main.ts                                        command
-shared/                 contract.ts, config.ts, report-rules.ts, lanes.ts, json.ts, cli.ts  rules
+shared/                 contract.ts, config.ts, report-rules.ts, lanes.ts, json.ts, cli.ts, verdict.ts  rules
 server/records.ts       the stored records' types                                  store and metrics
 server/metrics/         the math and the verdicts                                  metrics
 server/access/          the sign-in check                                          access
