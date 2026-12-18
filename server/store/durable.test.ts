@@ -62,7 +62,8 @@ describe("The store in a Durable Object declared through exports, with no migrat
 
   test("A new object makes its own tables", async () => {
     const tables = (await call(running(), { method: "tables" })) as string[];
-    assert.ok(tables.includes("milestones") && tables.includes("samples"), tables.join(", "));
+    assert.ok(tables.includes("sc2_milestones") && tables.includes("sc2_samples"), tables.join(", "));
+    assert.ok(!tables.includes("milestones") && !tables.includes("samples"), tables.join(", "));
     assert.deepEqual(await call(running(), { method: "read" }), []);
   });
 
@@ -171,6 +172,49 @@ describe("The store in a Durable Object declared through exports, with no migrat
     const before = await call(proof, { method: "read" });
     assert.equal(await call(proof, { method: "failPartWay" }), "Part way");
     assert.deepEqual(await call(proof, { method: "read" }), before);
+  });
+
+  test("Beside another class's milestones and samples tables, the store works and leaves them as they were", async () => {
+    const proof = running();
+    const object = "swimcoach-store-proof-foreign";
+    assert.equal(await call(proof, { object, method: "plant" }), "Planted");
+    const before = (await call(proof, { object, method: "foreign" })) as {
+      readonly milestones: unknown[];
+      readonly samples: unknown[];
+    };
+    assert.equal(before.milestones.length, 1);
+    assert.equal(before.samples.length, 1);
+
+    assert.deepEqual(await call(proof, { object, method: "read" }), [], "The foreign milestone is not on 2.0's board");
+    assert.deepEqual(await call(proof, { object, method: "report", report: REPORT, at: T0 }), {
+      kind: "stored",
+      project: "FGA",
+      milestone: "M12",
+      received_at: T0,
+      added: true,
+      sample: "stored",
+    });
+    await call(proof, { object, method: "report", report: { ...REPORT, milestone: "Gone" }, at: T0 });
+    assert.deepEqual(await call(proof, { object, method: "stop", request: { project: "FGA", milestone: "Gone" } }), {
+      kind: "stopped",
+      project: "FGA",
+      milestone: "Gone",
+    });
+    await call(proof, { object, method: "report", report: { ...REPORT, active_hours: 3 }, at: T0 + 15 * 86_400 });
+    assert.equal(await call(proof, { object, method: "prune", now: T0 + 15 * 86_400 }), 1);
+    const board = (await call(proof, { object, method: "read" })) as TrackedMilestone[];
+    assert.deepEqual(
+      board.map((tracked) => [tracked.record.milestone, tracked.samples.map((sample) => sample.active_hours)]),
+      [["M12", [3]]],
+    );
+
+    assert.deepEqual(await call(proof, { object, method: "foreign" }), before, "The foreign tables are as they were");
+    assert.deepEqual(await call(proof, { object, method: "own" }), [
+      "sc2_milestones",
+      "sc2_samples",
+      "sc2_samples_by_at",
+      "sc2_samples_by_key",
+    ]);
   });
 
   test("The object started again finds its board as it was", async () => {
