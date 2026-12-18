@@ -10,7 +10,8 @@ RFC 2119 keywords; the capitals are load-bearing.
 > **Extended 2026-12-18 by the T05-S02 dev lead (localswim #0139)** with [Turn 5's run](#turn-5s-run-the-finished-page):
 > the finished page on `swimcoach-test`, the browser suite there, 225 of 225, then 1.0 put back, pass or fail. It
 > keeps every rule of the first run, and closes two gaps the last review found in
-> [Putting 1.0 back](#putting-10-back).
+> [Putting 1.0 back](#putting-10-back). **Its run 1 passed 224 of 225, and 1.0 was put back**
+> ([Turn 5's run 1](#turn-5s-run-1-224-of-225-and-10-put-back)).
 
 ## The answer
 
@@ -586,6 +587,10 @@ npm run build
 %WR% --version
 ```
 
+- **Typed into cmd, these lines work as written. Run from a batch file, each `npm` and `npx` line MUST start with
+  `call`** (`call npm ci`, `call npx --prefix acceptance playwright install webkit`): both are `.cmd` files, and a
+  batch file that runs one without `call` ends when it ends. The keeper's script needed it in run 1. Any later step's
+  `npm` or `npx` line, run from a batch file, needs it too.
 - Both installs MUST end without an error. **The WebKit install MUST end without an error**, and MAY print nothing if
   the laptop has this Playwright's WebKit already. It installs only into the keeper's own Playwright folder, and
   changes nothing on `swimcoach-test`. `--with-deps` is for Linux, and is not given.
@@ -844,7 +849,51 @@ At commit `6f9df293a96e5d45c3c056c82361910d72c0f610`, on 2026-12-18, from 10:08a
   - For step 7's probe, the keeper ran step 2's whole block again, which rewrote `2-live-version.json` with 1.0's
     record. Step 2 now says to run that block once, and later steps say to run its `node -e` line alone.
 
-### Turn 5's run: not yet run
+### Turn 5's run 1: 224 of 225, and 1.0 put back
 
-[Turn 5's run](#turn-5s-run-the-finished-page) is written for the keeper, and has not run yet. The architect relays
-the keeper's report to the #0139 dev lead, who records it here.
+At the merge commit `88a537c`, on 2026-12-18, from 12:49pm to 1:08pm EST, with Wrangler 4.176.0 and Node v26.13.0,
+on Windows, as the keeper reported it through the architect with every identifier removed.
+
+| Step | What it showed |
+| --- | --- |
+| T0 to T4 | As written. The page deployed to `swimcoach-test` only |
+| T5 | `State: 200; with the test clock header: 200` on the first try |
+| T6 | `suite exit 1`: 224 of 225, `duration_ms` 603866, about 10 minutes. The one failure is below. It was not run again |
+| T7 | 1.0 put back, and `State: 404; with the test clock header: 404` on the first try |
+| `tail.txt` | 595 entries, no error and no exception: `GET`s of the page's files, none to `/api/`, since the suite answers the page's polls itself |
+
+- **Production was not touched.**
+- **The keeper ran each block as a batch script**, and added `call` before each `npm` and `npx` line. T1 now says
+  so.
+
+**The failure:** `UX-154 SIGN IN: Access answers 403; one reload, then the red box, grayed displays, a tap to
+reload`, after 789 ms, with `Error: The page did not reveal itself within 6 s of page time.`, thrown by `openPage` in
+`acceptance/ui/harness.ts`, from the case's `ctx.open()` in `acceptance/ui/cases/overview-health.ts`.
+
+**The cause is the harness at a real address, not 2.0's page,** by the #0139 dev lead on 2026-12-18:
+
+- **What happens:** the case answers the page's first poll with `403`. The page then reloads itself once, as UX-154
+  asks, before it has revealed itself, so the first document never drops its `loading` class. `openPage` loads `/` and
+  then moves the paused page clock on in 60 steps of 100 ms, looking for the reveal between steps, and gives up after 6
+  s of page time. Those steps take real milliseconds. The new document has to come over the network, and through Access
+  that takes longer than the 60 steps do, so the steps run out first. On this host's local server the reload lands at
+  once, and the case passes.
+- **The proof:** a proxy that held every response of the page's server for a set time, with the polls still
+  answered by the suite, and the three UX-154 sign-in cases run through it:
+
+  | Each response held | 2.0's page at `88a537c` | 1.0's page, run by its `tools/local-service` |
+  | --- | --- | --- |
+  | 0 ms | All pass | All pass |
+  | 40 ms | 403 fails, 401 passes: the keeper's result | One run all pass; another, 401 fails |
+  | 100 ms | 401 and 403 fail, with the keeper's error | 401 and 403 fail, with the same error |
+  | 300 ms | 401 and 403 fail | 401 and 403 fail |
+
+  The redirect case passed in every row. 1.0's page fails the same cases in the same way, so the fault is in how the
+  harness opens a page that reloads before revealing, at any address slower than this host. A suite that is wrong goes
+  on Terry's list; neither the case nor the harness is changed.
+- **Why 2.0 sits nearer the edge:** a load of 2.0's page makes about 43 requests, and 1.0's about 20 (515 in 12
+  loads, and 203 in 10, through the same proxy). 2.0's page is not bundled (`docs/design.md` 4.3): it loads one module
+  per source file, through chains of imports, so its reload takes more round trips. That is 2.0's design, and no
+  contract, ledger row or case asks for fewer requests.
+- **What a rerun shows:** the result depends on the network's latency at the time, so a rerun MAY pass or fail this
+  case, and the 401 case with it. The architect decides whether one is run.
