@@ -18,8 +18,9 @@ export function checkReport(body: unknown): Checked<Report> {
   }
   checkName(body, "project", PROJECT_MAX, problems);
   checkName(body, "milestone", MILESTONE_MAX, problems);
-  checkHours(body, "active_hours", (hours) => hours >= 0 && hours <= HOURS_MAX, "from 0 to 168 hours", problems);
-  checkHours(body, "cap_hours", (hours) => hours > 0 && hours <= HOURS_MAX, "over 0 and at most 168 hours", problems);
+  const most = String(HOURS_MAX);
+  checkHours(body, "active_hours", (hours) => hours >= 0 && hours <= HOURS_MAX, `from 0 to ${most} hours`, problems);
+  checkHours(body, "cap_hours", (hours) => hours > 0 && hours <= HOURS_MAX, `over 0 and at most ${most} hours`, problems);
   if (has(body, "lanes")) {
     checkLanes(body.lanes, problems);
   }
@@ -61,11 +62,13 @@ export function checkStop(body: unknown): Checked<StopRequest> {
 
 const REPORT_FIELDS = ["agent", "project", "milestone", "active_hours", "cap_hours", "lanes"] as const;
 const STOP_FIELDS = ["project", "milestone"] as const;
-const PROJECT_MAX = 64;
-const MILESTONE_MAX = 32;
-const NEEDS_ME_MAX = 200;
-const HOURS_MAX = 168;
-const LANE_MAX = 999;
+/** The limits of api.md 4.1: the longest names in code points, the most hours, the most cards in a lane. */
+export const LIMITS = { project: 64, milestone: 32, needs_me: 200, hours: 168, lane: 999 } as const;
+const PROJECT_MAX = LIMITS.project;
+const MILESTONE_MAX = LIMITS.milestone;
+const NEEDS_ME_MAX = LIMITS.needs_me;
+const HOURS_MAX = LIMITS.hours;
+const LANE_MAX = LIMITS.lane;
 const NOT_AN_OBJECT: Problem = { path: "", message: "The body must be a JSON object." };
 
 /**
@@ -189,7 +192,10 @@ function checkHours(
   }
 }
 
-/** All five lanes, no other, each a whole number from 0 to 999: the missing ones, the unknown ones, then the values. */
+/**
+ * Every lane of LANE_KEYS, no other, each a whole number from 0 to LANE_MAX: the missing ones, the unknown ones, then
+ * the values.
+ */
 function checkLanes(lanes: unknown, problems: Problem[]): void {
   if (!isObject(lanes)) {
     problems.push({ path: "/lanes", message: 'The field "lanes" must be a JSON object.' });
@@ -220,7 +226,7 @@ function checkLanes(lanes: unknown, problems: Problem[]): void {
     if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > LANE_MAX) {
       problems.push({
         path: `/lanes/${key}`,
-        message: `The lane "${key}" must be a whole number from 0 to 999.`,
+        message: `The lane "${key}" must be a whole number from 0 to ${String(LANE_MAX)}.`,
       });
     }
   }

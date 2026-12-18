@@ -11,6 +11,7 @@ import { readConfig } from "../../shared/config.ts";
 import type { CliConfig, ConfigProblem } from "../../shared/config.ts";
 import { LANE_KEYS, REPORT_PATH, STATE_PATH, milestoneKey, needsMeSentence } from "../../shared/contract.ts";
 import type { Agent, ErrorResponse, Lanes, Report, ReportResponse } from "../../shared/contract.ts";
+import { lanesFrom } from "../../shared/lanes.ts";
 
 /** Everything the carry-over touches outside itself, so that tests can stand in for each. */
 export interface CarryIo {
@@ -66,7 +67,7 @@ class Stop extends Error {
  * `needs_terry` (api.md 6.4), so that the target holds what the agent sent.
  */
 export function reportOf(carried: Carried): Report {
-  const lanes = Object.fromEntries(LANE_KEYS.map((key) => [key, carried.lanes[key]])) as unknown as Lanes;
+  const lanes = lanesFrom((key) => carried.lanes[key]);
   const base = {
     agent: carried.agent,
     project: carried.project,
@@ -117,7 +118,7 @@ export function readMilestones(
     if (needs_me !== null && typeof needs_me !== "string") {
       return { ok: false, why: `${where} has a needs_me that is neither a string nor null.` };
     }
-    const counts = Object.fromEntries(LANE_KEYS.map((key) => [key, lanes[key]])) as unknown as Lanes;
+    const counts = lanesFrom((key) => lanes[key] as number);
     milestones.push({ agent, project, milestone, active_hours, cap_hours, lanes: counts, needs_me });
   }
   return { ok: true, milestones };

@@ -653,7 +653,7 @@ describe("The board's storage itself", () => {
 describe("Tables another class made in the same storage (localswim #0137)", () => {
   test("The store's own tables and indexes are named sc2_, and nothing else", () => {
     const { sql } = fresh();
-    assert.deepEqual(ownNames(sql), ["sc2_milestones", "sc2_samples", "sc2_samples_by_at", "sc2_samples_by_key"]);
+    assert.deepEqual(ownNames(sql), ["sc2_milestones", "sc2_samples", "sc2_samples_by_at", "sc2_samples_by_key", "sc2_schema"]);
     const others = sql.exec(
       "SELECT name FROM sqlite_master WHERE name NOT LIKE 'sc2\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'",
     );
@@ -691,6 +691,6 @@ describe("Tables another class made in the same storage (localswim #0137)", () =
     const again = new BoardStore(sql);
     assert.deepEqual(again.read(), store.read(), "A store made again over the same storage finds 2.0's board");
     assert.deepEqual(foreignState(sql), before, "The foreign tables, their indexes and their rows are as they were");
-    assert.deepEqual(ownNames(sql), ["sc2_milestones", "sc2_samples", "sc2_samples_by_at", "sc2_samples_by_key"]);
+    assert.deepEqual(ownNames(sql), ["sc2_milestones", "sc2_samples", "sc2_samples_by_at", "sc2_samples_by_key", "sc2_schema"]);
   });
 });

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Report } from "../../shared/contract.ts";
 import type { TrackedMilestone } from "../records.ts";
-import type { ProofCall } from "./durable-proof/worker.ts";
+import type { ProofCall, Stored } from "./durable-proof/worker.ts";
 
 process.env.WRANGLER_SEND_METRICS = "false";
 const { unstable_startWorker } = await import("wrangler");
@@ -16,6 +16,7 @@ type ProofWorker = Awaited<ReturnType<typeof unstable_startWorker>>;
 
 const CONFIG = join(import.meta.dirname, "durable-proof", "wrangler.jsonc");
 const T0 = 1_794_573_043.25;
+const V1_OBJECT = "swimcoach-store-proof-v1";
 
 const REPORT: Report = {
   agent: "codex",
@@ -214,14 +215,48 @@ describe("The store in a Durable Object declared through exports, with no migrat
       "sc2_samples",
       "sc2_samples_by_at",
       "sc2_samples_by_key",
+      "sc2_schema",
     ]);
   });
 
-  test("The object started again finds its board as it was", async () => {
+  test("A version-1 board holding rows, made before versions, opens unchanged and is never rebuilt", async () => {
+    const proof = running();
+    const object = V1_OBJECT;
+    assert.equal(await call(proof, { object, method: "plantV1" }), "Planted");
+    const before = (await call(proof, { object, method: "stored" })) as Stored;
+    assert.equal(before.version, 0, "No sc2_schema yet");
+    assert.equal(before.milestones.length, 2);
+    assert.equal(before.samples.length, 3);
+
+    const board = (await call(proof, { object, method: "read" })) as TrackedMilestone[];
+    assert.deepEqual(
+      board.map((tracked) => [tracked.record.project, tracked.samples.length]).sort(),
+      [
+        ["FGA", 2],
+        ["Wren", 1],
+      ],
+    );
+    assert.equal(await call(proof, { object, method: "opened" }), 0, "The store opened a board with no version");
+    const after = (await call(proof, { object, method: "stored" })) as Stored;
+    assert.deepEqual({ ...after, version: 0 }, before, "Its tables, indexes and rows are as they were");
+    assert.equal(after.version, 1);
+    assert.deepEqual(await call(proof, { object, method: "own" }), [
+      "sc2_milestones",
+      "sc2_samples",
+      "sc2_samples_by_at",
+      "sc2_samples_by_key",
+      "sc2_schema",
+    ]);
+  });
+
+  test("The object started again finds its board as it was, and its second open runs no migration", async () => {
     const before = await call(running(), { method: "read" });
+    const v1Before = await call(running(), { object: V1_OBJECT, method: "stored" });
     await running().dispose();
     worker = undefined;
     worker = await start(persist);
     assert.deepEqual(await call(running(), { method: "read" }), before);
+    assert.equal(await call(running(), { object: V1_OBJECT, method: "opened" }), 1, "Opened at the latest version");
+    assert.deepEqual(await call(running(), { object: V1_OBJECT, method: "stored" }), v1Before);
   });
 });

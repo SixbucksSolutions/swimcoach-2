@@ -2,6 +2,7 @@
 import type { CliConfig } from "../shared/config.ts";
 import type { Problem } from "../shared/contract.ts";
 import type { CommandIo } from "./api.ts";
+import { EXIT } from "./exit.ts";
 import { capitalize, type Naming, problemLine } from "./words.ts";
 
 export interface Delivery {
@@ -16,8 +17,6 @@ const TIMEOUT_MS = 15_000;
 const LOGIN = "Terry must check the service token in the config file and the Access policy.";
 const NEXT_PUSH = "The next push will replace this one.";
 const REDACTED = "[redacted]";
-
-const EXIT = { ok: 0, notTracked: 3, refused: 4, auth: 5, unreachable: 7 } as const;
 
 /** Sends one POST, with no retry and no redirect followed, and prints what came back. Never prints the secret. */
 export async function send(

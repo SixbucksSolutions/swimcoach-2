@@ -1,6 +1,7 @@
 // api.md 6.3: the metric math for one milestone. Pure: every input is an argument, and no value is rounded.
 import type { Call, Metrics, Thresholds, Trend, TrendBin } from "../../shared/contract.ts";
-import type { MilestoneRecord, SampleRecord, TrackedMilestone } from "../records.ts";
+import { finishedOf, totalOf } from "../../shared/lanes.ts";
+import type { SampleRecord, TrackedMilestone } from "../records.ts";
 
 /** At least this many samples from the comparison sample to the newest, both included (concept.md 4.6). */
 export const MIN_TREND_SAMPLES = 4;
@@ -23,7 +24,7 @@ export function roundMinutesHalfEven(seconds: number): number {
   return whole % 2 === 0 ? whole : whole + 1;
 }
 
-/** The cards a sample or a report counts: all five lanes but those waiting on Terry. */
+/** The cards a sample or a report counts: every lane's but those waiting on Terry. */
 function counted(total: number, needsTerry: number): number {
   return total - needsTerry;
 }
@@ -171,16 +172,11 @@ export function lookBack(tracked: TrackedMilestone, thresholds: Thresholds): Loo
   return { trend, span: c1 - c0, left: 1 - c1 };
 }
 
-function lanesTotal(record: MilestoneRecord): number {
-  const lanes = record.lanes;
-  return lanes.ready_for_work + lanes.in_progress + lanes.needs_terry + lanes.ready_for_review + lanes.completed;
-}
-
 /** api.md 6.3 for one milestone. */
 export function metricsOf(tracked: TrackedMilestone, thresholds: Thresholds): Metrics {
   const record = tracked.record;
-  const finished = record.lanes.ready_for_review + record.lanes.completed;
-  const countedNow = counted(lanesTotal(record), record.lanes.needs_terry);
+  const finished = finishedOf(record.lanes);
+  const countedNow = counted(totalOf(record.lanes), record.lanes.needs_terry);
   const work = countedNow > 0 ? finished / countedNow : null;
   const clock = record.active_hours / record.cap_hours;
   const rtr = work === null || clock === 0 ? null : work / clock;

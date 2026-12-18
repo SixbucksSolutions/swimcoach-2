@@ -281,7 +281,40 @@ export declare function checkReport(body: unknown): Checked<Report>;
 
 /** The stopRequest rules of report.schema.json, over a parsed JSON value. */
 export declare function checkStop(body: unknown): Checked<StopRequest>;
+
+/** The limits of api.md 4.1: the longest names in code points, the most hours, the most cards in a lane. */
+export declare const LIMITS: {
+  readonly project: 64;
+  readonly milestone: 32;
+  readonly needs_me: 200;
+  readonly hours: 168;
+  readonly lane: 999;
+};
 ```
+
+```ts
+// shared/lanes.ts — face. Which lanes count as finished, and a milestone's totals, worked out from LANE_KEYS alone
+// (api.md 4.4 step 5, 6.2). The store, the metrics, the command and the carry-over all use these.
+import type { LaneKey, Lanes } from "./contract.ts";
+
+/** The lanes whose cards are finished: Ready For Review and Completed. */
+export declare const FINISHED_LANES: readonly LaneKey[];
+
+/** The cards in the finished lanes. */
+export declare function finishedOf(lanes: Lanes): number;
+
+/** The cards in every lane. */
+export declare function totalOf(lanes: Lanes): number;
+
+/** A Lanes with its keys in LANE_KEYS's order, each count from `count`. */
+export declare function lanesFrom(count: (key: LaneKey) => number): Lanes;
+```
+
+- **The lanes are named once, in `LANE_KEYS`** (localswim #0145). Code that goes over the lanes MUST go over
+  `LANE_KEYS`, and code that counts finished cards or every card MUST call `finishedOf` or `totalOf`, never add lanes
+  by hand. The only exceptions are a store migration, which is history (section 2.5), and the words and letters a
+  person reads, which `command` keeps in a table typed by `LaneKey`, so a new lane fails to compile until it has them.
+- **The limits are numbers once, in `LIMITS`.** The rules' messages and the command's help write them from it.
 
 ```ts
 // shared/config.ts — shared file. Reading the config file of cli.md 5, for the command and the carry-over.
@@ -567,6 +600,25 @@ export declare class BoardStore {
   its own tables there: on `swimcoach-test`, 1.0's class did, under the plain names the store first used, and
   `CREATE TABLE IF NOT EXISTS` then kept them (localswim #0137, `docs/proofs/real-address.md`). The part's tests,
   over `node:sqlite` and in a Durable Object, run the store beside such tables and check they are left as they were.
+- **The tables have a version, and change only by a migration** (localswim #0145, `server/store/migrations.ts`). The
+  version is the one row of `sc2_schema`; nothing else of SQLite or of the object holds it, because another class can
+  share both. `MIGRATIONS[n - 1]` takes the tables from version n - 1 to n, and the store's constructor runs each
+  migration the board has not, once, in order, with the new version, as one transaction. At the latest version it
+  only reads.
+  - **A migration MUST NOT change once merged.** A change to a column, a table or an index MUST be a new migration at
+    the end, written as SQL of its own, never worked out from `LANE_KEYS` or from the store's queries; the queries are
+    written for the latest version.
+  - **Version 1 is the `sc2_` tables of localswim #0137, as `CREATE ... IF NOT EXISTS`.** Every board made before
+    versions has those tables and no `sc2_schema`, so it is a version-1 board: version 1's migration leaves its tables
+    and rows as they are, and only `sc2_schema` is added. Such a board MUST NOT be rebuilt.
+  - **A board at a version newer than the build MUST NOT be opened:** the constructor throws and writes nothing, and
+    nothing migrates down.
+  - **The api part's `Board` makes its store inside `blockConcurrencyWhile` in its constructor**, before the callback's
+    first `await`, so no request reaches the object until its tables are at the build's version, and a migration that
+    throws resets the object instead of serving from half-made tables.
+  - **The part's tests prove it** over `node:sqlite` (`migrations.test.ts`: a version-1 board holding rows opens
+    unchanged; later versions run once, in order; a failure part way changes nothing; a newer board is refused; a
+    second open only reads; foreign tables are untouched) and in a real Durable Object (`durable.test.ts`).
 
 ### 2.6 `api`: the Worker
 
@@ -1151,6 +1203,8 @@ body
 | The wire format, error codes, the API date and its paths | `rules`: `shared/contract.ts` | Every part, as types; `api` and `command` for the paths |
 | A report's and a stop's validity, names, ranges, unknown fields | `rules`: `checkReport`, `checkStop` | `api` before the board; `command` before sending, so both refuse alike |
 | ASCII case folding and the milestone's key | `rules`: `asciiLower`, `milestoneKey` | `store` for identity (4.3), `metrics` for order (6.9), the page for `DisplayKey` |
+| Which lanes are finished, and a milestone's finished and total | `rules`: `finishedOf`, `totalOf` of `shared/lanes.ts` | `store` for a sample, `metrics` for the state and the trend, `command` for its success line |
+| The limits of names, hours and lanes | `rules`: `LIMITS` | The rules' own messages and the command's help |
 | What a report does to the board, duplicates included | `store` | `metrics` reads what it stored; `carry` sends reports and leaves the rest to it |
 | Every metric and verdict, and `feed` | `metrics` | `api` returns them; the page draws them and MUST NOT recompute them |
 | The thresholds' values | `metrics`: `THRESHOLDS` | The page reads them from `thresholds` in the body (the too-early tile's words, UX-228) |
@@ -1211,7 +1265,7 @@ README sends a reader for the local service.
 ```text
 bin/                    swimcoach, swimcoach.cmd                                   command
 command/                runCommand, main.ts                                        command
-shared/                 contract.ts, config.ts, report-rules.ts                    rules
+shared/                 contract.ts, config.ts, report-rules.ts, lanes.ts          rules
 server/records.ts       the stored records' types                                  store and metrics
 server/metrics/         the math and the verdicts                                  metrics
 server/access/          the sign-in check                                          access
