@@ -20,7 +20,8 @@ RFC 2119 keywords; the capitals are load-bearing.
 ## The answer
 
 **No pixel differs across the 58 renders: every one is identical to 1.0's.** Counted on localswim #0147's branch with
-`main` at `ca50005` merged in, so with #0145, #0148 and #0149's changes in it, by `tools/look-diff`, which exits 0.
+`main` at `6e56b12` merged in, so with #0145, #0146, #0148 and #0149's changes in it, by `tools/look-diff`, which exits
+0.
 After #0139, at `main`'s `d335e32`, 53,963 pixels differed, and before #0139, 1,598,215. Each difference this document
 named for turn 6 is fixed:
 
