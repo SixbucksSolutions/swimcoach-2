@@ -4,60 +4,43 @@
 //
 // A poll is drawn with Preact's synchronous render(), from the poll's own code, and every part reads places around
 // it through onDraw and onWarn (docs/proofs/preact.md, rule 4).
-import { type ComponentType, type JSX, render } from "preact";
+//
+// Every decision it makes is in a pure module beside it, which Node tests: answer.ts, breath.ts, device.ts, fade.ts,
+// health.ts, poll.ts, reloads.ts and strip.ts. This file holds the page's state and applies those decisions to it.
+import { render } from "preact";
 import type { StateBody } from "../../shared/contract.ts";
 import { STATE_PATH } from "../../shared/contract.ts";
-import type { Alerts } from "../alerts/api.ts";
-import type { Departures, DisplayEntry } from "../departed/api.ts";
-import type { OverviewMotion } from "../motion/api.ts";
-import type { OverviewProps } from "../overview/api.ts";
-import type { ProjectProps } from "../project/api.ts";
-import { answerKind, readBody } from "./answer.ts";
+import type { DisplayEntry } from "../departed/api.ts";
+import { type AnswerKind, answerKind, readBody } from "./answer.ts";
 import type { Device, DisplayKey, DrawHooks, Health, PageApi, Unsubscribe } from "./api.ts";
 import { BREATH_CLASS, OVERVIEW } from "./api.ts";
-import { TABLET_MIN_SIDE, tabletViewport } from "./device.ts";
+import { isBreath, rewoundStart } from "./breath.ts";
+import { deviceOf, PHONE_VIEWPORT, tabletViewport } from "./device.ts";
+import { fadeIn, fadeTiming, healthStep, IN, OUT, warnFadesOut } from "./fade.ts";
 import { type HealthView, healthView, healthWord } from "./health.ts";
+import {
+  afterRefusal,
+  boardSeconds,
+  DRAW_RETRY_MS,
+  heldFirst,
+  POLL_MS,
+  POLL_TIMEOUT_MS,
+  pollResult,
+  REVEAL_CAP_MS,
+  readyToReveal,
+  TICK_MS,
+} from "./poll.ts";
 import { claimReload, type ReloadReason } from "./reloads.ts";
-import { dotViews, glideEnded, heldIndex, sectionClass } from "./strip.ts";
+import { arrowStep, displaysFor, glideEnded, heldIndex, restIndex } from "./strip.ts";
+import { Dots, type Parts, StatusLine, Strip } from "./views.tsx";
 
-/** The parts the frame draws, from their faces. */
-export interface Parts {
-  readonly alerts: Alerts;
-  readonly departures: Departures;
-  readonly motion: OverviewMotion;
-  readonly Overview: ComponentType<OverviewProps>;
-  readonly ProjectDisplay: ComponentType<ProjectProps>;
-}
+export type { Parts } from "./views.tsx";
 
 export interface Frame {
   readonly page: PageApi;
   /** Draws the Status line and the strip, and starts the poll. Called once, before DOMContentLoaded. */
   start(parts: Parts): void;
 }
-
-/** The poll's interval (UX-232). */
-const POLL_MS = 5000;
-/** A poll still open after this is given up and aborted (UX-232). */
-const POLL_TIMEOUT_MS = 8000;
-/** The page shows itself after this at most, whatever it still waits for (UX-247). */
-const REVEAL_CAP_MS = 3000;
-/** The once-a-second look at the health box (UX-247, UX-257). */
-const TICK_MS = 1000;
-/** A poll's draw held back by a finger on the displays tries again this often (UX-256). */
-const DRAW_RETRY_MS = 300;
-/** A breath's cycle (UX-211). */
-const CYCLE_MS = 2000;
-/** The health box's fades (UX-274). */
-const FADE_MS = 300;
-const MS_PER_SECOND = 1000;
-
-/** The iPad's scale over the phone's design (UX-220), and the screen side that makes a tablet (UX-216). */
-const PHONE_VIEWPORT = "width=device-width, initial-scale=1, viewport-fit=cover";
-
-const OUT: Keyframe[] = [{ opacity: 1 }, { opacity: 0 }];
-const IN: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];
-const CLEAR: Keyframe = { opacity: 1, filter: "grayscale(0)" };
-const GRAY: Keyframe = { opacity: 0.4, filter: "grayscale(1)" };
 
 function element(selector: string): HTMLElement {
   const found = document.querySelector<HTMLElement>(selector);
@@ -71,16 +54,10 @@ function reducedMotion(): boolean {
   return matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** UX-216: a coarse pointer and a screen whose shorter side is 760 CSS px or more is a tablet. */
+/** UX-216, as deviceOf() decides it from this screen and pointer. */
 function detectDevice(): Device {
   const shorter = Math.min(screen.width, screen.height);
-  if (matchMedia("(pointer: coarse)").matches && shorter >= TABLET_MIN_SIDE) {
-    return "tablet";
-  }
-  if (matchMedia("(pointer: fine)").matches) {
-    return "laptop";
-  }
-  return "phone";
+  return deviceOf(matchMedia("(pointer: coarse)").matches, matchMedia("(pointer: fine)").matches, shorter);
 }
 
 /** UX-220, UX-221: puts the tablet's viewport on its screen, as tabletViewport() works it out. */
@@ -92,12 +69,9 @@ function fitTablet(meta: HTMLMetaElement): void {
   }
 }
 
-/** A breath: the CSS animation of 2000 ms by 40 on an element, if it has one. */
+/** A breath: the CSS animation on an element that breath.ts names one, if it has one. */
 function breathOf(target: Element): Animation | undefined {
-  return target.getAnimations().find((animation) => {
-    const timing = animation.effect?.getComputedTiming();
-    return animation instanceof CSSAnimation && timing?.duration === CYCLE_MS;
-  });
+  return target.getAnimations().find((animation) => animation instanceof CSSAnimation && isBreath(animation.animationName));
 }
 
 /**
@@ -122,75 +96,6 @@ function startEnded(target: Element): void {
 function timelineNow(): number | null {
   const now = document.timeline.currentTime;
   return typeof now === "number" ? now : null;
-}
-
-function StatusLine(props: { readonly Bell: Alerts["Bell"]; readonly home: () => void }): JSX.Element {
-  const { Bell, home } = props;
-  return (
-    <>
-      <h1>
-        <span id="brand" onClick={home} />
-        <span class="word" onClick={home}>
-          swim<span>coach</span>
-        </span>
-      </h1>
-      <div id="health" class="waiting">
-        <i />
-        <b>{healthWord("waiting")}</b>
-        <span />
-      </div>
-      <Bell />
-    </>
-  );
-}
-
-interface StripProps {
-  readonly parts: Parts;
-  readonly page: PageApi;
-  readonly entries: readonly DisplayEntry[];
-  readonly body: StateBody | null;
-}
-
-function Strip(props: StripProps): JSX.Element {
-  const { parts, page, entries, body } = props;
-  const { Overview, ProjectDisplay, departures, motion } = parts;
-  return (
-    <>
-      {entries.map((entry) => (
-        <section key={entry.key} class={sectionClass(entry)}>
-          {entry.milestone === null ? (
-            body !== null && <Overview page={page} body={body} motion={motion} />
-          ) : (
-            <>
-              <departures.Notice entry={entry} />
-              {body !== null && (
-                <ProjectDisplay page={page} milestone={entry.milestone} thresholds={body.thresholds} />
-              )}
-            </>
-          )}
-        </section>
-      ))}
-    </>
-  );
-}
-
-interface DotsProps {
-  readonly entries: readonly DisplayEntry[];
-  readonly lit: number;
-  readonly tap: (key: DisplayKey) => void;
-}
-
-function Dots(props: DotsProps): JSX.Element {
-  const { entries, lit, tap } = props;
-  return (
-    <>
-      {dotViews(entries, lit).map((dot) => (
-        <button key={dot.key} type="button" class={dot.className} aria-label={dot.label} onClick={() => tap(dot.key)}>
-          <i />
-        </button>
-      ))}
-    </>
-  );
 }
 
 export function createFrame(): Frame {
@@ -223,7 +128,8 @@ export function createFrame(): Frame {
   let readAtMs = 0;
   let goodMs: number | null = null;
   let signIn = false;
-  let entries: readonly DisplayEntry[] = [{ key: OVERVIEW, milestone: null, departed: false }];
+  /** None before the first good poll (displaysFor). */
+  let entries: readonly DisplayEntry[] = [];
   let lit = 0;
   let shown: HealthView = { health: "waiting", warn: "", gray: false };
   let fading = false;
@@ -253,25 +159,18 @@ export function createFrame(): Frame {
   }
 
   /** The display at rest under the strip's scroll, or the one most in view during a glide. */
-  function restIndex(): number {
-    const across = width();
-    if (across <= 0) {
-      return 0;
-    }
-    return Math.max(0, Math.min(entries.length - 1, Math.round(pages.scrollLeft / across)));
+  function restAt(): number {
+    return restIndex(pages.scrollLeft, width(), entries.length);
   }
 
   function boardNow(): number {
-    if (body === null) {
-      return Date.now() / MS_PER_SECOND;
-    }
-    return body.now + (Date.now() - readAtMs) / MS_PER_SECOND;
+    return boardSeconds(body, readAtMs, Date.now());
   }
 
   // ---- the strip ----
 
   function drawDots(): void {
-    lit = restIndex();
+    lit = restAt();
     render(<Dots entries={entries} lit={lit} tap={(key) => void page.go(key)} />, dots);
   }
 
@@ -279,11 +178,9 @@ export function createFrame(): Frame {
     if (parts === null) {
       return;
     }
-    const viewing = entries[restIndex()]?.key ?? OVERVIEW;
+    const viewing = entries[restAt()]?.key ?? OVERVIEW;
     const before = entries;
-    if (body !== null) {
-      entries = parts.departures.next(entries, body, viewing);
-    }
+    entries = displaysFor(entries, body, viewing, parts.departures.next);
     for (const hooks of drawHooks) {
       hooks.before?.();
     }
@@ -303,7 +200,7 @@ export function createFrame(): Frame {
   /** A good poll's draw, held back while a finger is on the displays and tried again every 300 ms (UX-256). */
   function drawPoll(first: boolean): void {
     if (finger) {
-      heldPoll = heldPoll === true || first;
+      heldPoll = heldFirst(heldPoll, first);
       if (retryTimer === null) {
         retryTimer = setTimeout(retryDraw, DRAW_RETRY_MS);
       }
@@ -346,7 +243,7 @@ export function createFrame(): Frame {
   }
 
   function step(by: number): void {
-    const index = restIndex() + by;
+    const index = restAt() + by;
     const entry = entries[index];
     if (entry !== undefined) {
       void go(entry.key);
@@ -391,7 +288,7 @@ export function createFrame(): Frame {
     }
     const start = dot.startTime;
     if (typeof start === "number") {
-      dot.startTime = now - ((((now - start) % CYCLE_MS) + CYCLE_MS) % CYCLE_MS);
+      dot.startTime = rewoundStart(now, start);
     }
     followDot();
   }
@@ -453,33 +350,35 @@ export function createFrame(): Frame {
       return;
     }
     const view = currentView();
-    if (view.health === shown.health) {
+    const next = healthStep(view, shown, { revealed, reducedMotion: reducedMotion(), hidden: document.hidden });
+    if (next === "same") {
       writeWarn(view.warn);
       pages.classList.toggle("gray", view.gray);
       return;
     }
-    if (!revealed || reducedMotion() || document.hidden) {
+    if (next === "write") {
       write(view);
       return;
     }
     fading = true;
-    const timing: KeyframeAnimationOptions = { duration: FADE_MS, easing: "ease-in", delay: 0 };
-    const out = element("#health").animate(OUT, timing);
-    if (shown.warn !== "") {
-      warn.animate(OUT, timing);
+    const timing = fadeTiming("out");
+    const out = element("#health").animate([...OUT], timing);
+    if (warnFadesOut(shown)) {
+      warn.animate([...OUT], timing);
     }
     out.addEventListener("finish", () => {
       fading = false;
       const before = shown;
       const newest = currentView();
       write(newest);
-      const fadeIn: KeyframeAnimationOptions = { duration: FADE_MS, easing: "ease-out", delay: 0 };
-      element("#health").animate(IN, fadeIn);
-      if (newest.warn !== "") {
-        warn.animate(IN, fadeIn);
+      const timingIn = fadeTiming("in");
+      const fades = fadeIn(before, newest);
+      element("#health").animate([...IN], timingIn);
+      if (fades.warn) {
+        warn.animate([...IN], timingIn);
       }
-      if (before.gray !== newest.gray) {
-        pages.animate(newest.gray ? [CLEAR, GRAY] : [GRAY, CLEAR], fadeIn);
+      if (fades.gray !== null) {
+        pages.animate([...fades.gray], timingIn);
       }
     });
   }
@@ -516,7 +415,7 @@ export function createFrame(): Frame {
     pollOpen = true;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), POLL_TIMEOUT_MS);
-    let outcome: "body" | "signin" | "retired" | "failed" = "failed";
+    let outcome: AnswerKind = "failed";
     let read: StateBody | null = null;
     try {
       const response = await fetch(STATE_PATH, {
@@ -529,7 +428,6 @@ export function createFrame(): Frame {
       if (outcome === "body") {
         // Read with Response.prototype.json and acted on in the same task (page-hooks.md).
         read = readBody(await response.json());
-        outcome = read === null ? "failed" : "body";
       }
     } catch {
       outcome = "failed";
@@ -537,19 +435,19 @@ export function createFrame(): Frame {
     clearTimeout(timer);
     pollOpen = false;
     firstPollEnded = true;
-    if (outcome === "body" && read !== null) {
-      good(read);
-    } else if (outcome === "signin") {
-      if (!reload("signin")) {
+    const result = pollResult(outcome, read);
+    if (result.kind === "good") {
+      good(result.body);
+    } else if (result.kind === "failed") {
+      failed();
+    } else {
+      const after = afterRefusal(result.kind, reload(result.kind));
+      if (after === "signin") {
         signIn = true;
         showHealth();
-      }
-    } else if (outcome === "retired") {
-      if (!reload("retired")) {
+      } else if (after === "failed") {
         failed();
       }
-    } else {
-      failed();
     }
     maybeReveal();
   }
@@ -557,7 +455,7 @@ export function createFrame(): Frame {
   // ---- the reveal ----
 
   function maybeReveal(): void {
-    if (domReady && fontReady && firstPollEnded) {
+    if (readyToReveal({ domReady, fontReady, firstPollEnded })) {
       reveal();
     }
   }
@@ -586,7 +484,7 @@ export function createFrame(): Frame {
     now: boardNow,
     board: () => body,
     health: () => shown.health,
-    inView: () => entries[restIndex()]?.key ?? OVERVIEW,
+    inView: () => entries[restAt()]?.key ?? OVERVIEW,
     go,
     redraw: drawStrip,
     onGoodPoll: (listener) => subscribe(goodPollListeners, listener),
@@ -622,7 +520,7 @@ export function createFrame(): Frame {
       });
     }
     const atRest = (event: Event): void => {
-      if (restIndex() !== lit) {
+      if (restAt() !== lit) {
         drawDots();
       }
       const type = event.type === "scrollend" ? "scrollend" : "scroll";
@@ -635,10 +533,9 @@ export function createFrame(): Frame {
     pages.addEventListener("scroll", atRest, { passive: true });
     pages.addEventListener("scrollend", atRest);
     window.addEventListener("keydown", (event) => {
-      if (event.key === "ArrowRight") {
-        step(1);
-      } else if (event.key === "ArrowLeft") {
-        step(-1);
+      const by = arrowStep(event.key);
+      if (by !== 0) {
+        step(by);
       }
     });
     warn.addEventListener("click", () => {

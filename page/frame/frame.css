@@ -84,7 +84,8 @@ html.loading body {
   padding: 10px 14px 8px;
 }
 
-/* The header's line heights are inherited, 1.35, as 1.0's computed line-height is (docs/proofs/look.md). */
+/* The header's line heights are inherited, 1.35, as 1.0's computed line-height is. The h1 itself has the pointer, the
+   gap between the mark and the wordmark too, as 1.0's computed cursor is (docs/proofs/look.md). */
 header h1 {
   display: flex;
   align-items: center;
@@ -93,6 +94,7 @@ header h1 {
   margin: 0 auto 0 0;
   font-size: inherit;
   font-weight: inherit;
+  cursor: pointer;
 }
 
 #brand {
@@ -266,22 +268,22 @@ section.page.departed > :not(.gone-note) {
 
 /* ---- The dots ---- */
 
+/* Measured on the running 1.0 as boxes and computed styles: the row has 2 px above its buttons and 6 below, so it is
+   8 px tall while it is empty, before the first good poll, and 32 with its buttons. Each button is 16 by 24, the mark
+   8 px square in its middle, 4 px apart. The safe area keeps the 14 px below the marks that docs/brand.md asks for. */
 #dots {
   display: flex;
   flex: none;
   justify-content: center;
-  padding: 0 14px max(14px, calc(env(safe-area-inset-bottom) + 8px));
+  gap: 4px;
+  padding: 2px 0 max(6px, env(safe-area-inset-bottom));
 }
 
 /* A tap on a button shows no highlight; one on the mark or the wordmark shows the browser's own, as 1.0's do. */
 #dots button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 18px;
+  display: block;
   margin: 0;
-  padding: 10px 0 0;
+  padding: 8px 4px;
   border: 0;
   background: none;
   cursor: pointer;
