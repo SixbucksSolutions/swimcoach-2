@@ -5,11 +5,13 @@ import { describe, it } from "node:test";
 import type { Report, StateBody, StopRequest } from "../../shared/contract.ts";
 import { REPORT_PATH, STATE_PATH, STOP_PATH } from "../../shared/contract.ts";
 import { FONT_PATH, isPageFile } from "../../shared/page-files.ts";
-import type { AccessCheck } from "../access/api.ts";
+import { CompactSign, exportJWK, generateKeyPair, type JWK } from "jose";
+import type { AccessCheck, AccessSettings, KeyFetch } from "../access/api.ts";
+import { createAccessCheck } from "../access/api.ts";
 import type { ReportOutcome, StopOutcome } from "../store/api.ts";
 import type { BoardPort, Deps } from "./api.ts";
 import { handle } from "./api.ts";
-import { BODY_LIMIT, CLOCK_HEADER, routeOf, testClockOn } from "./handle.ts";
+import { BODY_LIMIT, CLOCK_HEADER, REFUSED_LOG, routeOf, testClockOn } from "./handle.ts";
 
 const ORIGIN = "https://swimcoach.test";
 const NOW = 1_794_573_043.125;
@@ -168,26 +170,224 @@ function expectError(found: Answer, status: number, error: string, message: stri
   assert.equal(body.message, message);
 }
 
+/** Runs `body` with console.warn caught, and gives back every line it wrote. */
+async function warnings(body: () => Promise<void>): Promise<string[]> {
+  const lines: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...parts: unknown[]) => {
+    lines.push(parts.map(String).join(" "));
+  };
+  try {
+    await body();
+  } finally {
+    console.warn = originalWarn;
+  }
+  return lines;
+}
+
 describe("Authentication comes first (api.md 2, 4.2)", () => {
   it("Answers 401 unauthenticated on every path and method, and reaches nothing", async () => {
     const { calls, deps } = fakes({ authenticated: false });
-    for (const [method, path] of [
-      ["GET", "/healthz"],
-      ["GET", "/"],
-      ["GET", "/nope"],
-      ["GET", REPORT_PATH],
-      ["POST", REPORT_PATH],
-      ["POST", STOP_PATH],
-      ["GET", STATE_PATH],
-      ["GET", "/css/frame.css"],
-    ] as const) {
-      const found = await send(deps, method, path, {
-        headers: { [CLOCK_HEADER]: "abc", "Content-Type": "text/plain" },
-        raw: method === "POST" ? "{" : undefined,
-      });
-      expectError(found, 401, "unauthenticated", "A valid Cloudflare Access token is required.");
-    }
+    const lines = await warnings(async () => {
+      for (const [method, path] of [
+        ["GET", "/healthz"],
+        ["GET", "/"],
+        ["GET", "/nope"],
+        ["GET", REPORT_PATH],
+        ["POST", REPORT_PATH],
+        ["POST", STOP_PATH],
+        ["GET", STATE_PATH],
+        ["GET", "/css/frame.css"],
+      ] as const) {
+        const found = await send(deps, method, path, {
+          headers: { [CLOCK_HEADER]: "abc", "Content-Type": "text/plain" },
+          raw: method === "POST" ? "{" : undefined,
+        });
+        expectError(found, 401, "unauthenticated", "A valid Cloudflare Access token is required.");
+      }
+    });
     assert.deepEqual(calls, []);
+    assert.deepEqual(lines, Array(8).fill(`${REFUSED_LOG} No assertion.`), "One line a refused request");
+  });
+});
+
+/** The team's keys for the sign-in tests below, and a stranger's. */
+const keys = await generateKeyPair("RS256", { extractable: true });
+const jwk: JWK = { ...(await exportJWK(keys.publicKey)), kid: "team-1", alg: "RS256", use: "sig" };
+const stranger = await generateKeyPair("RS256", { extractable: true });
+
+describe("A refused sign-in's reason goes to the log, never the body (api.md 2, design 2.4)", () => {
+  const team = "snowy-team-1a2b.cloudflareaccess.com";
+  const iss = `https://${team}`;
+  const aud = "8f0d96b4746b0fe9fbadf29dd437d8d14b2a0d4b0ffa760be8afe5b8c44d3b9c";
+  const settings: AccessSettings = { teamDomain: team, aud };
+  const now = 1_800_000_000;
+  /** A value put in a claim or a header of the token, to show that none of the token's values reaches the log. */
+  const secret = "SECRET-claim-value-7f3a";
+
+  function claims(changes: Record<string, unknown> = {}): Record<string, unknown> {
+    return { aud: [aud], email: secret, exp: now + 600, nbf: now - 60, iss, sub: secret, ...changes };
+  }
+
+  async function sign(
+    payload: Record<string, unknown> | string,
+    options: { key?: CryptoKey; header?: Record<string, unknown> } = {},
+  ): Promise<string> {
+    const text = typeof payload === "string" ? payload : JSON.stringify(payload);
+    return new CompactSign(new TextEncoder().encode(text))
+      .setProtectedHeader({ alg: "RS256", kid: "team-1", ...options.header } as { alg: string })
+      .sign(options.key ?? keys.privateKey);
+  }
+
+  /** A token with `header` and good claims, whose signature is junk: jose refuses the header before it looks. */
+  function forged(header: Record<string, unknown>): Promise<string> {
+    const part = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString("base64url");
+    return Promise.resolve(`${part(header)}.${part(claims())}.c2lnbmF0dXJl`);
+  }
+
+  const goodKeys: KeyFetch = async () => Response.json({ keys: [jwk] });
+
+  interface Refusal {
+    readonly name: string;
+    readonly why: string;
+    /** The assertion sent: a good one when this is missing, and none when it is null. */
+    readonly token?: (() => Promise<string>) | null;
+    readonly settings?: AccessSettings;
+    readonly fetchKeys?: KeyFetch;
+    readonly now?: number;
+  }
+
+  const refusals: readonly Refusal[] = [
+    {
+      name: "a team domain that is malformed",
+      why: "The team domain is missing or malformed.",
+      settings: { teamDomain: `https://${team}`, aud },
+    },
+    {
+      name: "an AUD tag that is missing",
+      why: "The AUD tag is missing or malformed.",
+      settings: { teamDomain: team, aud: undefined },
+    },
+    { name: "a time that is not a number", why: "The time is not a finite number.", now: Number.NaN },
+    { name: "no assertion", why: "No Cf-Access-Jwt-Assertion header.", token: null },
+    {
+      name: "keys answered with a status that is not 200",
+      why: "The keys could not be fetched: status 500.",
+      fetchKeys: async () => Response.json({ keys: [jwk] }, { status: 500 }),
+    },
+    {
+      name: "keys that cannot be reached",
+      why: "The keys could not be fetched: network down",
+      fetchKeys: () => Promise.reject(new TypeError("network down")),
+    },
+    {
+      name: "keys whose body is not JSON, and is not quoted",
+      why: "The keys could not be fetched: SyntaxError",
+      fetchKeys: async () => new Response(`<html>${secret}</html>`),
+    },
+    {
+      name: "a key set that is malformed",
+      why: "The keys could not be fetched: ERR_JWKS_INVALID",
+      fetchKeys: async () => Response.json({ keys: secret }),
+    },
+    {
+      name: "a signature by another key",
+      why: "The signature does not verify: ERR_JWS_SIGNATURE_VERIFICATION_FAILED",
+      token: () => sign(claims(), { key: stranger.privateKey }),
+    },
+    {
+      name: "a key the team never published",
+      why: "The signature does not verify: ERR_JWKS_NO_MATCHING_KEY",
+      token: () => sign(claims(), { header: { kid: secret } }),
+    },
+    {
+      name: "an algorithm other than RS256",
+      why: "The signature does not verify: ERR_JOSE_ALG_NOT_ALLOWED",
+      token: () => forged({ alg: "HS256", kid: "team-1" }),
+    },
+    {
+      name: "a header parameter jose does not know, whose name is not quoted",
+      why: "The signature does not verify: ERR_JOSE_NOT_SUPPORTED",
+      token: () => forged({ alg: "RS256", kid: "team-1", crit: [secret], [secret]: true }),
+    },
+    { name: "claims that are not JSON", why: "The claims are not UTF-8 JSON.", token: () => sign(`{${secret}`) },
+    {
+      name: "claims that are not an object",
+      why: "The claims are not a JSON object.",
+      token: () => sign(`["${secret}"]`),
+    },
+    { name: "another issuer", why: "iss is not the team's own address.", token: () => sign(claims({ iss: secret })) },
+    {
+      name: "another audience",
+      why: "aud does not contain the AUD tag.",
+      token: () => sign(claims({ aud: [secret] })),
+    },
+    { name: "no exp", why: "exp is missing or not a number.", token: () => sign(claims({ exp: secret })) },
+    { name: "an exp that is past", why: "exp is not in the future.", token: () => sign(claims({ exp: now - 1 })) },
+    {
+      name: "an nbf that is not a number",
+      why: "nbf is present and not a number.",
+      token: () => sign(claims({ nbf: secret })),
+    },
+    { name: "an nbf in the future", why: "nbf is in the future.", token: () => sign(claims({ nbf: now + 1 })) },
+    {
+      name: "no caller",
+      why: "The assertion names no caller.",
+      token: () => sign(claims({ email: undefined, sub: "", common_name: 7 })),
+    },
+  ];
+
+  for (const refusal of refusals) {
+    it(`Logs one line for ${refusal.name}, and answers 1.0's 401`, async () => {
+      const token = refusal.token === null ? undefined : await (refusal.token ?? (() => sign(claims())))();
+      const access = createAccessCheck(refusal.settings ?? settings, refusal.fetchKeys ?? goodKeys);
+      const { calls, deps } = fakes();
+      const at = refusal.now ?? now;
+      const found: Answer[] = [];
+      const lines = await warnings(async () => {
+        const headers = token === undefined ? {} : { "Cf-Access-Jwt-Assertion": token };
+        found.push(await send({ ...deps, access, now: () => at }, "GET", STATE_PATH, { headers }));
+      });
+      assert.deepEqual(lines, [`${REFUSED_LOG} ${refusal.why}`]);
+      assert.equal(found.length, 1);
+      const [answered] = found as [Answer];
+      expectError(answered, 401, "unauthenticated", "A valid Cloudflare Access token is required.");
+      assert.deepEqual(answered.body, {
+        ok: false,
+        error: "unauthenticated",
+        message: "A valid Cloudflare Access token is required.",
+      });
+      assert.ok(!JSON.stringify(answered.body).includes(refusal.why), "The reason MUST NOT be in the body");
+      assert.deepEqual(calls, []);
+      const line = lines[0] ?? "";
+      assert.ok(!line.includes(secret), "No value of the token, the keys or the claims is logged");
+      assert.ok(!line.includes(jwk.n ?? "-"), "No key is logged");
+      for (const part of token?.split(".") ?? []) {
+        assert.ok(part === "" || !line.includes(part), "No part of the token is logged");
+      }
+    });
+  }
+
+  it("Writes a reason's line breaks as spaces, so a refusal is always one line", async () => {
+    const access: AccessCheck = { check: async () => ({ ok: false, why: "Two\nlines,\r\n  and\u2028more." }) };
+    const { deps } = fakes();
+    const lines = await warnings(async () => {
+      await send({ ...deps, access }, "GET", STATE_PATH);
+    });
+    assert.deepEqual(lines, [`${REFUSED_LOG} Two lines, and more.`]);
+  });
+
+  it("Logs nothing for a sign-in that passes", async () => {
+    const access = createAccessCheck(settings, goodKeys);
+    const { deps } = fakes();
+    const token = await sign(claims());
+    const found: Answer[] = [];
+    const lines = await warnings(async () => {
+      const headers = { "Cf-Access-Jwt-Assertion": token };
+      found.push(await send({ ...deps, access, now: () => now }, "GET", "/healthz", { headers }));
+    });
+    assert.equal(found[0]?.status, 200);
+    assert.deepEqual(lines, []);
   });
 });
 
