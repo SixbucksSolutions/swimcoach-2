@@ -11,19 +11,20 @@ RFC 2119 keywords; the capitals are load-bearing.
 
 ## The answer
 
-**53,963 pixels differ across the 58 renders, from 1,598,215 before, and every one is in a difference this document
-names for turn 6:**
+**50,732 pixels differ across the 58 renders, and every one is in a difference this document names for turn 6.**
+The totals are counted at localswim #0147's branch, from `main` at `d335e32`, where 53,963 differed; #0139 had
+brought them down from 1,598,215.
 
 | Difference | Pixels | Renders |
 | --- | ---: | ---: |
 | The clock hand's shape and place | 49,958 | 31 |
-| The bell's clapper and slash | 2,356 | 58 |
-| Before the first good poll, a dot 1.0 does not draw | 875 | 2 |
+| The bell's clapper and slash | 0, from 2,356 at `d335e32` (#0147) | 0, from 58 |
+| Before the first good poll, a dot 1.0 does not draw | 0, from 875 at `d335e32` (#0147) | 0, from 2 |
 | A silent agent's age after five minutes OFFLINE | 774 | 1 |
 
 Everything else on every render matches 1.0's pixel for pixel: the type, the figures, the chart, the slots, the
-Cards, the hero, the log and the frame. No render is identical yet, because the bell is on all of them. The last two
-rows are behavior, not look ([What still differs](#what-still-differs)).
+Cards, the hero, the log, the frame and the bell. 27 renders are identical to 1.0's: every one with no clock hand.
+The last row is behavior, not look ([What still differs](#what-still-differs)).
 
 ## How the renders were made and compared
 
@@ -154,9 +155,9 @@ The last three change no render; they are what the page does under a finger, and
 | Render | Pixels | Cause | For turn 6 |
 | --- | ---: | --- | --- |
 | 31 renders with a clock hand: every Card or hero that shows one | 49,958 | The hand's shape and place are 2.0's own. Measured on 1.0, with no path data: the hand is drawn in a 24-unit square with a 4px stroke and round caps and joins (computed style of its `<path>`); the square is 0.8 em, 41.6 px at a 52 px RTR (its box); and its center is 0.9 em from the last digit's center, the way it points. A straight-down hand at 52 px computes `transform: matrix(0, 1, -1, 0, -20.796875, 26.003124)`: a quarter turn, with the square's corner 0.4 em left of the digit's center and 0.5 em below it. 2.0's square is 0.75 em, its center 0.925 em out | Draw the hand from these measurements and the screenshots. Small: `page/kit/hand.tsx` and the three style sheets' hand rules |
-| All 58 renders: the bell, top right | 2,356 | The clapper's outline differs by about one device pixel all round, and 2.0's slash reaches about 1 CSS px further at each end than 1.0's (screenshots, `overview-bell-on` and `overview-bell-off` at 8x). The disc and the bell's body match | Draw the clapper and the slash from the screenshots. Small: `page/alerts/alerts.tsx` |
-| `iphone-16-pro/overview-waiting` | 556 | Before the first good poll, 2.0 draws the overview's display and its dot. 1.0 draws no display and no dot: its `#dots` is empty, 8 px tall (*measured*: boxes) | Behavior of the frame and the dots: draw no display before the first good poll. Small: one condition |
-| `ipad-air-11/overview-waiting` | 319 | The same | The same |
+| All 58 renders: the bell, top right | 0, from 2,356 | Fixed by #0147. The clapper's outline differed by about one device pixel all round, and 2.0's slash reached about 1 CSS px further at each end than 1.0's (screenshots, `overview-bell-on` and `overview-bell-off` at 8x). Both were fitted in WebKit to those renders, pixel by pixel, with no path data of 1.0's: the clapper's arc has a radius of 1.94 units between the same ends, and the slash runs from 3 to 21 on both axes. Every pixel of the bell matches on both devices | Done: `page/alerts/alerts.tsx` |
+| `iphone-16-pro/overview-waiting` | 0, from 556 | Fixed by #0147. Before the first good poll, 2.0 drew the overview's display and its dot. 1.0 draws no display and no dot: its `#dots` is empty, 8 px tall (*measured*: boxes). 2.0 now draws no display before the first good poll, and the render matches 1.0's | Done: `displaysFor` in `page/frame/strip.ts` |
+| `ipad-air-11/overview-waiting` | 0, from 319 | The same | The same |
 | `ipad-air-11/overview-offline` | 774 | A silent card's blurb reads "Agent silent for 37m" in 2.0 and "32m" in 1.0, after five minutes OFFLINE. 2.0's `blurbOf` counts to the page's clock, `now - updated_at`; 1.0 counts to the last good poll, or to the server's time (*measured*: text) | Behavior: which clock a silent card's age counts to. Small, once 1.0's rule is settled by the ledger or the running 1.0. The phone's render does not show the card |
 
 ## Found on the way
@@ -171,8 +172,13 @@ to the architect for turn 6.
 - **The Cards are `<button>` elements in 1.0**, and `div.pc` in 2.0. This finding came from the elements' tag names,
   which the architect ruled on 2026-12-18 are like class names (item 25 on Terry's list), so this card changes nothing
   for it. Focus and the keyboard differ; the look does not. Small, with care for the motion's selectors.
-- **1.0's `h1` itself has `cursor: pointer`**, and 2.0's has it only on the mark and the wordmark, so the gap between
-  them differs (*measured*: computed style). A pointer, not a pixel.
+- **1.0's `h1` itself has `cursor: pointer`**, and 2.0's had it only on the mark and the wordmark, so the gap between
+  them differed (*measured*: computed style). **Fixed by #0147**, with the behavior behind it: on a project display,
+  a mouse click at the center of the 8 px gap goes home on 1.0, scrolling the strip from 804 to 0, and on the
+  overview it does nothing. 2.0 stayed at 804 (*measured*: through 2.0's harness, with 1.0 started by its
+  `tools/local-service`). The `h1` now has the pointer and takes the tap home itself. A touchscreen tap at the same
+  point goes home on both, because WebKit moves a tap to the nearest element that takes one, so only a click tells
+  the two apart.
 - **1.0's Health box sets 13 px, `nowrap` and `tabular-nums` on itself**, 2.0's on its `b` (*measured*: computed
   style). Nothing drawn differs.
 - **The log's percent column is 48 px wide in 1.0 and 46 px in 2.0**, with the same right edge and the same pixels
