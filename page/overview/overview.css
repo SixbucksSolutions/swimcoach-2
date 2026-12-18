@@ -19,7 +19,7 @@
   gap: 10px;
 }
 
-.cards > .pc {
+.ov .cards > .pc {
   display: flex;
   flex: none;
   align-items: flex-start;
@@ -32,39 +32,39 @@
 }
 
 /* The Card's looks (brand.md section 5, "Tinted shades"). */
-.pc.is-red {
+.ov .pc.is-red {
   background-color: var(--bad-fill);
   color: #fff;
 }
 
-.pc.is-yellow {
+.ov .pc.is-yellow {
   background-color: var(--risk);
   color: #231a00;
 }
 
-.pc.is-gray {
+.ov .pc.is-gray {
   background-color: var(--stack-1);
   color: #e2e8f0;
 }
 
-.pc.is-green {
+.ov .pc.is-green {
   background-color: var(--ok-fill);
   color: #fff;
 }
 
 /* ---- The Title line and the Detail blurb (UX-068 to UX-070, UX-170) ---- */
 
-.pc .nm {
+.ov .pc .nm {
   flex: 1 1 auto;
   min-width: 0;
   margin-top: 3.4px;
 }
 
-.cards.half .pc .nm {
+.ov .cards.half .pc .nm {
   margin-top: 4.1px;
 }
 
-.nm > b {
+.ov .nm > b {
   display: block;
   overflow: hidden;
   font-size: 24px;
@@ -74,16 +74,16 @@
   text-overflow: ellipsis;
 }
 
-.cards.half .nm > b {
+.ov .cards.half .nm > b {
   font-size: 20px;
 }
 
-.pc.kbd .nm > b {
+.ov .pc.kbd .nm > b {
   font-weight: 900;
   letter-spacing: 0.04em;
 }
 
-.nm > span {
+.ov .nm > span {
   display: -webkit-box;
   margin-top: 5px;
   padding-left: 12px;
@@ -97,12 +97,12 @@
   line-clamp: 2;
 }
 
-.cards.half .nm > span {
+.ov .cards.half .nm > span {
   -webkit-line-clamp: 1;
   line-clamp: 1;
 }
 
-.pc.is-green .nm > span {
+.ov .pc.is-green .nm > span {
   opacity: 1;
 }
 
@@ -112,7 +112,7 @@
    from the last digit's center, so a 3 o'clock hand's inked tip (21 of its 24 units) is 1.20625 em right of it. The
    block's right padding puts that tip on the Card's 18 px padding edge: 1.20625 em less half the last digit. */
 
-.pc .rt {
+.ov .pc .rt {
   position: relative;
   flex: none;
   align-self: center;
@@ -126,12 +126,12 @@
   --digit-half: 0.3173em;
 }
 
-.pc .pivot {
+.ov .pc .pivot {
   position: relative;
   display: inline-block;
 }
 
-.pc svg.hand {
+.ov .pc svg.hand {
   position: absolute;
   top: calc(50% - 0.375em + var(--hand-y));
   left: calc(50% - 0.375em + var(--hand-x));
@@ -139,27 +139,27 @@
   height: 0.75em;
 }
 
-.pivot.to-sharp_up {
+.ov .pivot.to-sharp_up {
   --hand-x: 0em;
   --hand-y: -0.925em;
 }
 
-.pivot.to-up {
+.ov .pivot.to-up {
   --hand-x: 0.654em;
   --hand-y: -0.654em;
 }
 
-.pivot.to-flat {
+.ov .pivot.to-flat {
   --hand-x: 0.925em;
   --hand-y: 0em;
 }
 
-.pivot.to-down {
+.ov .pivot.to-down {
   --hand-x: 0.654em;
   --hand-y: 0.654em;
 }
 
-.pivot.to-sharp_down {
+.ov .pivot.to-sharp_down {
   --hand-x: 0em;
   --hand-y: 0.925em;
 }
@@ -175,7 +175,7 @@
   background-color: var(--bg);
 }
 
-.donebar .doneline {
+.ov .donebar .doneline {
   display: block;
   width: 100%;
   margin: 0;
