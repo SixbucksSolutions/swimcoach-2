@@ -1,5 +1,5 @@
 // The breath (UX-211, UX-233, UX-267): which CSS animations are breaths, and how a good poll keeps their place in the
-// cycle. Pure, so Node tests it as it is. frame.css names the same animations and cycle, and breath.test.ts checks
+// cycle. Pure, so Node tests it as it is. frame.css names the same animations and cycle, and frame-css.test.ts checks
 // that the two agree.
 
 /** A breath's cycle, in ms: the duration frame.css gives both breaths. */

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { AGENTS, CALLS, COLORS, FEEDS, MODES, REASONS, TREND_BINS } from "./contract.ts";
+import { AGENTS, CALLS, COLORS, FEEDS, LANE_KEYS, MODES, REASONS, TREND_BINS } from "./contract.ts";
 
 type Json = { readonly [key: string]: unknown };
 
@@ -52,6 +52,16 @@ describe("the contract's lists, against contract/schemas/", () => {
 
   it("TREND_BINS is the metrics' trend_bin in the schema's order, from the sharpest rise to the sharpest fall", () => {
     assert.deepEqual(TREND_BINS, enumAt(STATE, "/$defs/metrics/properties/trend_bin/oneOf/0"));
+  });
+
+  it("LANE_KEYS is the report's lanes, every one required, in the schema's order, the board's; a milestone's are the same", () => {
+    const required = at(REPORT, "/$defs/lanes/required");
+    const properties = at(REPORT, "/$defs/lanes/properties");
+    assert.ok(typeof properties === "object" && properties !== null, "The lanes have properties.");
+    assert.deepEqual(LANE_KEYS, required);
+    assert.deepEqual(LANE_KEYS, Object.keys(properties));
+    assert.equal(at(REPORT, "/$defs/lanes/additionalProperties"), false);
+    assert.equal(at(STATE, "/$defs/milestone/properties/lanes/$ref"), "report.schema.json#/$defs/lanes");
   });
 
   it("CALLS is the metrics' call", () => {
