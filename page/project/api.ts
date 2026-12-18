@@ -1,4 +1,5 @@
-// page/project/api.ts — face. A stub by T02-S06; built by T03-S04.
+// page/project/api.ts — face of `project` (docs/design.md 2.12). A project's display, which the frame draws in its
+// section.page.
 import type { ComponentType } from "preact";
 import type { Milestone, Thresholds } from "../../shared/contract.ts";
 import type { PageApi } from "../frame/api.ts";

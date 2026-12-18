@@ -1,4 +1,4 @@
-// page/awake/api.ts — face. A stub by T02-S06; built by T03-S06.
+// page/awake/api.ts — face of `awake` (docs/design.md 2.14). The screen wake lock.
 import type { PageApi } from "../frame/api.ts";
 import { createAwake, type LockApi } from "./awake.ts";
 

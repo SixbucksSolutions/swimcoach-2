@@ -5,11 +5,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { Lanes, Milestone, StateBody } from "../../shared/contract.ts";
 import { needsMeSentence } from "../../shared/contract.ts";
+import { verdict } from "../../shared/verdict.ts";
 import type { TrackedMilestone } from "../records.ts";
 import { buildState, THRESHOLDS } from "./api.ts";
 import { callOf, trendBin } from "./math.ts";
 import { REPLAY_START, replay } from "./replay.test-support.ts";
-import { compareCodePoints, feedOf, verdict } from "./state.ts";
+import { compareCodePoints, feedOf } from "./state.ts";
 
 const EXAMPLES = join(import.meta.dirname, "../../contract/schemas/examples");
 

@@ -1,5 +1,6 @@
-// shared/lanes.ts — face. Which lanes count as finished, and a milestone's totals, worked out from LANE_KEYS alone
-// (api.md 4.4 step 5, 6.2). The store, the metrics, the command and the carry-over all use these.
+// shared/lanes.ts — face of `rules` (docs/design.md 2.2). Which lanes count as finished, and a milestone's totals,
+// worked out from LANE_KEYS alone (api.md 4.4 step 5, 6.2). The store, the metrics, the command and the carry-over all
+// use these.
 import type { LaneKey, Lanes } from "./contract.ts";
 import { LANE_KEYS } from "./contract.ts";
 

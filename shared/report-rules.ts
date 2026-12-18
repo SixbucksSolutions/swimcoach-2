@@ -1,4 +1,4 @@
-// shared/report-rules.ts — face. The report's and the stop's rules (api.md 4.1, 5).
+// shared/report-rules.ts — face of `rules` (docs/design.md 2.2). The report's and the stop's rules (api.md 4.1, 5).
 import type { Agent, LaneKey, Lanes, Problem, Report, StopRequest } from "./contract.ts";
 import { LANE_KEYS } from "./contract.ts";
 import { isRecord } from "./json.ts";

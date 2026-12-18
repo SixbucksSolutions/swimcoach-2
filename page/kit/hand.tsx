@@ -1,4 +1,5 @@
-// page/kit/hand.tsx — face. The clock hand that a Card and a project's hero both draw.
+// page/kit/hand.tsx — face of `frame`'s kit (docs/design.md 2.10). The clock hand that a Card and a project's hero both
+// draw.
 import type { VNode } from "preact";
 import type { TrendBin } from "../../shared/contract.ts";
 import { binWords } from "./words.ts";
