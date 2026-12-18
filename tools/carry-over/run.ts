@@ -11,4 +11,5 @@ process.exitCode = await runCarry({
   stderr: (text) => process.stderr.write(text),
   readFile: async (path) => new Uint8Array(await readFile(path)),
   fetch: globalThis.fetch,
+  timeout: (ms) => AbortSignal.timeout(ms),
 });

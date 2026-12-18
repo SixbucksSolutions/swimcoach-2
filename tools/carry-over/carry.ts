@@ -19,6 +19,8 @@ export interface CarryIo {
   readonly stderr: (text: string) => void;
   readonly readFile: (path: string) => Promise<Uint8Array>;
   readonly fetch: typeof fetch;
+  /** The signal that ends one request after `ms` milliseconds: AbortSignal.timeout, but for tests. */
+  readonly timeout: (ms: number) => AbortSignal;
 }
 
 export const EXIT_OK = 0;
@@ -26,7 +28,7 @@ export const EXIT_FAILED = 1;
 export const EXIT_USAGE = 2;
 
 /** As long as the command waits for one answer (cli.md 6). */
-const TIMEOUT_MS = 15_000;
+export const TIMEOUT_MS = 15_000;
 
 const USAGE = "Usage: node tools/carry-over/run.ts --from <config> --to <config> [--dry-run] [--skip-existing]";
 
@@ -182,7 +184,7 @@ async function call(
       method,
       headers,
       redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: io.timeout(TIMEOUT_MS),
       ...(body === undefined ? {} : { body }),
     });
   } catch (error) {

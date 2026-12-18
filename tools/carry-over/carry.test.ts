@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { REPORT_PATH, STATE_PATH, milestoneKey, needsMeSentence } from "../../shared/contract.ts";
 import type { Lanes, Report } from "../../shared/contract.ts";
-import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, readMilestones, reportOf, runCarry } from "./carry.ts";
+import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, TIMEOUT_MS, readMilestones, reportOf, runCarry } from "./carry.ts";
 import type { Carried } from "./carry.ts";
 
 interface Seen {
@@ -28,6 +28,10 @@ class StandIn {
   refuse: { readonly status: number; readonly body: unknown } | null = null;
   /** Called before each state answer, so a test can play an agent reporting during the run. */
   onState: (() => void) | null = null;
+  /** When set, every answer is this status with an empty body. */
+  status: number | null = null;
+  /** When set, no request is ever answered. */
+  hang = false;
   url = "";
   readonly id: string;
   readonly secret: string;
@@ -42,6 +46,14 @@ class StandIn {
       request.on("end", () => {
         const body = Buffer.concat(chunks).toString("utf8");
         this.seen.push({ method: request.method ?? "", url: request.url ?? "", headers: request.headers, body });
+        if (this.hang) {
+          return;
+        }
+        if (this.status !== null) {
+          response.writeHead(this.status);
+          response.end();
+          return;
+        }
         const send = (status: number, json: unknown): void => {
           response.writeHead(status, { "Content-Type": "application/json" });
           response.end(JSON.stringify(json));
@@ -111,6 +123,8 @@ class StandIn {
     this.board.clear();
     this.refuse = null;
     this.onState = null;
+    this.status = null;
+    this.hang = false;
   }
 }
 
@@ -195,6 +209,10 @@ describe("the carry-over between two stand-in services", () => {
     }
   }
 
+  /** Every timeout the carry-over asked for, and the signal each run's requests get. */
+  const timeouts: number[] = [];
+  let signal = (ms: number): AbortSignal => AbortSignal.timeout(ms);
+
   async function run(...argv: string[]): Promise<{ code: number; out: string; err: string }> {
     let out = "";
     let err = "";
@@ -211,6 +229,10 @@ describe("the carry-over between two stand-in services", () => {
         return new Uint8Array(await readFile(path));
       },
       fetch: globalThis.fetch,
+      timeout: (ms) => {
+        timeouts.push(ms);
+        return signal(ms);
+      },
     });
     return { code, out, err };
   }
@@ -287,9 +309,9 @@ describe("the carry-over between two stand-in services", () => {
     assert.match(out, /^Done: 4 reports sent to .*, 1 skipped\.$/mu);
   });
 
-  it("keeps a report that reaches the target while it runs", async () => {
+  it("keeps a report that reaches the target while it runs, whatever its case", async () => {
     seed();
-    const late: Report = { ...SEED[4]!, active_hours: 7 };
+    const late: Report = { ...SEED[4]!, project: "DONE", milestone: "d9", active_hours: 7 };
     let reads = 0;
     to.onState = () => {
       reads += 1;
@@ -371,6 +393,29 @@ describe("the carry-over between two stand-in services", () => {
     assert.match(redirected.err, /\(--from\) was refused as unauthenticated \(HTTP 302\)/u);
   });
 
+  it("calls a 401 an authentication failure, as Access's own answers are", async () => {
+    seed();
+    to.status = 401;
+    const { code, err } = await run("--from", fromConfig, "--to", toConfig);
+    assert.equal(code, EXIT_FAILED);
+    assert.match(err, /^GET http:\/\/127\.0\.0\.1:\d+\/api\/2026-12-15\/state \(--to\) was refused as unauthenticated \(HTTP 401\)\./mu);
+  });
+
+  it("gives every request 15 seconds, and stops when one runs out", { timeout: 5000 }, async () => {
+    seed();
+    timeouts.length = 0;
+    to.hang = true;
+    signal = () => AbortSignal.timeout(50);
+    const { code, err } = await run("--from", fromConfig, "--to", toConfig).finally(() => {
+      signal = (ms: number) => AbortSignal.timeout(ms);
+    });
+    assert.equal(TIMEOUT_MS, 15_000);
+    assert.deepEqual(timeouts, [TIMEOUT_MS, TIMEOUT_MS], "The source's state and the target's, each with the timeout");
+    assert.equal(code, EXIT_FAILED);
+    assert.match(err, /^GET http:\/\/127\.0\.0\.1:\d+\/api\/2026-12-15\/state \(--to\) could not be made: /mu);
+    assert.equal(to.board.size, 0);
+  });
+
   it("refuses two files that name the same service", async () => {
     seed();
     const same = join(folder, "same.json");
@@ -442,6 +487,11 @@ describe("reportOf", () => {
 
   it("refuses a body that is not a state body", () => {
     assert.equal(readMilestones([]).ok, false);
+    assert.equal(readMilestones({ milestones: [base] }).ok, true);
+    assert.equal(readMilestones({ milestones: [{ ...base, project: 1 }] }).ok, false);
+    assert.equal(readMilestones({ milestones: [{ ...base, milestone: 1 }] }).ok, false);
+    assert.equal(readMilestones({ milestones: [{ ...base, active_hours: "1" }] }).ok, false);
+    assert.equal(readMilestones({ milestones: [{ ...base, cap_hours: "2" }] }).ok, false);
     assert.equal(readMilestones({ milestones: [{ ...base, agent: "gpt" }] }).ok, false);
     assert.equal(readMilestones({ milestones: [{ ...base, lanes: { completed: 1 } }] }).ok, false);
     assert.equal(readMilestones({ milestones: [{ ...base, needs_me: 3 }] }).ok, false);

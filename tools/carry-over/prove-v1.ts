@@ -237,6 +237,7 @@ function scenarios(): [number, Report][][] {
     one({ agent: claude, project: "Carry Done", milestone: "T10", active_hours: 7, cap_hours: 6, lanes: L(0, 0, 0, 0, 9) }),
     one({ agent: codex, project: "Carry Small", milestone: "S1", active_hours: 3, cap_hours: 2, lanes: L(1, 0, 0, 0, 1) }),
     one({ agent: codex, project: "Carry Small", milestone: "S2", active_hours: 0.5, cap_hours: 2, lanes: L(0, 1, 0, 0, 0) }),
+    one({ agent: claude, project: "Carry Small", milestone: "S3", active_hours: 0.5, cap_hours: 2, lanes: L(1, 1, 0, 0, 0) }, 40 * 60),
     one({ agent: claude, project: "Carry Empty", milestone: "Z0", active_hours: 0, cap_hours: 1, lanes: L(0, 0, 0, 0, 0) }),
     one({
       agent: claude,
@@ -268,8 +269,75 @@ function expectedVerdict(source: Milestone): { color: string; reason: string } {
 
 const CARRIED = ["project", "milestone", "agent", "active_hours", "cap_hours", "lanes", "needs_me", "finished", "total", "mode"] as const;
 
-async function prove(source: V1Service, target: V1Service): Promise<void> {
-  process.stdout.write(`Source: 1.0 at ${source.config.url}, test clock on. Target: 1.0 at ${target.config.url}, test clock off.\n`);
+/** Checks a carried board against the source's, and prints the table of verdicts before and after. */
+function compare(label: string, after: StateBody, to: StateBody, carriedAt: number): void {
+  check(to.milestones.length === after.milestones.length, `${label}: the target holds every milestone (${String(to.milestones.length)})`);
+  check(to.feed === "live", `${label}: the target's feed is live (${to.feed})`);
+  check(
+    to.last_report_at !== null && to.last_report_at >= carriedAt,
+    `${label}: the target's last_report_at is the carry-over's time (${String(to.last_report_at)})`,
+  );
+  process.stdout.write(`\n${label}:\n\n| Milestone | 1.0 before | 2.0 after, as it MUST be | Asks |\n| --- | --- | --- | --- |\n`);
+  for (const was of after.milestones) {
+    const name = `${was.project} ${was.milestone}`;
+    const now2 = to.milestones.find((entry) => milestoneKey(entry.project, entry.milestone) === milestoneKey(was.project, was.milestone));
+    if (now2 === undefined) {
+      check(false, `${label}: ${name} arrived`);
+      continue;
+    }
+    for (const field of CARRIED) {
+      check(JSON.stringify(now2[field]) === JSON.stringify(was[field]), `${label}: ${name}: ${field} is ${JSON.stringify(was[field])}`);
+    }
+    for (const metric of ["work", "clock", "rtr"] as const) {
+      check(
+        JSON.stringify(now2.metrics[metric]) === JSON.stringify(was.metrics[metric]),
+        `${label}: ${name}: metrics.${metric} is ${JSON.stringify(was.metrics[metric])}`,
+      );
+    }
+    const expected = expectedVerdict(was);
+    check(
+      now2.color === expected.color && now2.reason === expected.reason,
+      `${label}: ${name}: ${now2.color}/${now2.reason}, as 2.0 MUST show after the swap`,
+    );
+    check(
+      now2.first_report_at === now2.updated_at &&
+        now2.last_move_at === now2.updated_at &&
+        now2.updated_at >= carriedAt &&
+        now2.active_minutes_since_move === 0 &&
+        !now2.stale &&
+        !now2.stalled &&
+        now2.metrics.trend === null &&
+        now2.spark.length <= 1,
+      `${label}: ${name}: its history, staleness and stall start again at the carry-over`,
+    );
+    const short = name.length > 40 ? `${name.slice(0, 37)}...` : name;
+    const ask = was.needs_me === null ? "None" : was.needs_me === now2.needs_me ? "Same" : "DIFFERENT";
+    process.stdout.write(`| ${short} | ${was.color}/${was.reason} | ${now2.color}/${now2.reason} | ${ask} |\n`);
+  }
+  process.stdout.write("\n");
+  check(
+    after.milestones.filter((entry) => entry.needs_me !== null).length === to.milestones.filter((entry) => entry.needs_me !== null).length,
+    `${label}: every ask arrived`,
+  );
+  check(
+    after.milestones.filter((entry) => entry.color === "done").length === to.milestones.filter((entry) => entry.color === "done").length,
+    `${label}: every finished milestone arrived finished`,
+  );
+  check(
+    JSON.stringify(after.milestones.map((entry) => `${entry.project} ${entry.milestone}`)) ===
+      JSON.stringify(to.milestones.map((entry) => `${entry.project} ${entry.milestone}`)),
+    `${label}: the target lists them in the source's order`,
+  );
+}
+
+/** How many milestones the source holds. */
+const SEEDED = 14;
+
+async function prove(source: V1Service, target: V1Service, second: V1Service): Promise<void> {
+  process.stdout.write(
+    `Source: 1.0 at ${source.config.url}, test clock on. Target: 1.0 at ${target.config.url}, test clock off. ` +
+      `Hop 2's target: 1.0 at ${second.config.url}, test clock off.\n`,
+  );
   const now = Math.floor(Date.now() / 1000);
   for (const history of scenarios()) {
     for (const [ago, body] of history) {
@@ -277,7 +345,11 @@ async function prove(source: V1Service, target: V1Service): Promise<void> {
     }
   }
   const from = await state(source);
-  check(from.milestones.length === 13, `The source holds 13 milestones (${String(from.milestones.length)})`);
+  check(from.milestones.length === SEEDED, `The source holds ${String(SEEDED)} milestones (${String(from.milestones.length)})`);
+  check(
+    from.milestones.some((entry) => entry.mode === "count_and_time" && entry.reason === "silent"),
+    "The source shows a silent card in count_and_time mode",
+  );
   const verdicts = new Set(from.milestones.map((entry) => entry.reason));
   for (const reason of ["done", "needs_terry", "silent", "stalled", "running_late", "on_time", "over_budget", "under_budget"]) {
     check(verdicts.has(reason as Milestone["reason"]), `The source shows a ${reason} card`);
@@ -288,61 +360,46 @@ async function prove(source: V1Service, target: V1Service): Promise<void> {
   check(dry.code === 0, "The dry run exits 0");
   check((await state(target)).milestones.length === 0, "The dry run sent nothing: the target is still empty");
 
+  const carriedAt = Math.floor(Date.now() / 1000);
   const real = await carry("--from", source.path, "--to", target.path);
   show("Carry-over", real);
   check(real.code === 0, "The carry-over exits 0");
   check(
-    real.out.split("\n").filter((line) => line.startsWith("Sent ")).length === 13,
-    "It says it sent 13 reports, one per milestone",
+    real.out.split("\n").filter((line) => line.startsWith("Sent ")).length === SEEDED,
+    `It says it sent ${String(SEEDED)} reports, one per milestone`,
   );
 
   const to = await state(target);
   const after = await state(source);
-  check(to.milestones.length === after.milestones.length, `The target holds every milestone (${String(to.milestones.length)})`);
-  check(to.feed === "live", `The target's feed is live (${to.feed})`);
-  process.stdout.write("\n| Milestone | 1.0 before | 2.0 after, as it MUST be | Asks |\n| --- | --- | --- | --- |\n");
-  for (const was of after.milestones) {
-    const name = `${was.project} ${was.milestone}`;
-    const now2 = to.milestones.find((entry) => milestoneKey(entry.project, entry.milestone) === milestoneKey(was.project, was.milestone));
-    if (now2 === undefined) {
-      check(false, `${name} arrived`);
-      continue;
-    }
-    for (const field of CARRIED) {
-      check(JSON.stringify(now2[field]) === JSON.stringify(was[field]), `${name}: ${field} is ${JSON.stringify(was[field])}`);
-    }
-    const expected = expectedVerdict(was);
+  compare("One hop", after, to, carriedAt);
+
+  // Turn 8 carries in two hops (README.md, "At the swap"): from production's 1.0 to a local 1.0 before the deploy,
+  // then from that local service to 2.0 after it. The target above is that local service.
+  const hopStart = Math.floor(Date.now() / 1000);
+  const hop2 = await carry("--from", target.path, "--to", second.path);
+  show("Hop 2, from the local service to the third", hop2);
+  check(hop2.code === 0, "Hop 2 exits 0");
+  check(
+    hop2.out.split("\n").filter((line) => line.startsWith("Sent ")).length === SEEDED,
+    `Hop 2 says it sent ${String(SEEDED)} reports`,
+  );
+  const two = await state(second);
+  compare("Two hops", after, two, hopStart);
+  for (const one of to.milestones) {
+    const twice = two.milestones.find((entry) => milestoneKey(entry.project, entry.milestone) === milestoneKey(one.project, one.milestone));
     check(
-      now2.color === expected.color && now2.reason === expected.reason,
-      `${name}: ${now2.color}/${now2.reason}, as 2.0 MUST show after the swap`,
+      twice !== undefined &&
+        CARRIED.every((field) => JSON.stringify(twice[field]) === JSON.stringify(one[field])) &&
+        twice.color === one.color &&
+        twice.reason === one.reason,
+      `${one.project} ${one.milestone}: two hops give the same fields and verdict as one`,
     );
-    check(
-      now2.first_report_at === now2.updated_at && now2.active_minutes_since_move === 0 && now2.spark.length <= 1,
-      `${name}: its history starts again at the carry-over`,
-    );
-    const short = name.length > 40 ? `${name.slice(0, 37)}...` : name;
-    const ask = was.needs_me === null ? "None" : was.needs_me === now2.needs_me ? "Same" : "DIFFERENT";
-    process.stdout.write(`| ${short} | ${was.color}/${was.reason} | ${now2.color}/${now2.reason} | ${ask} |\n`);
   }
-  process.stdout.write("\n");
-  check(
-    after.milestones.filter((entry) => entry.needs_me !== null).length === to.milestones.filter((entry) => entry.needs_me !== null).length,
-    "Every ask arrived",
-  );
-  check(
-    after.milestones.filter((entry) => entry.color === "done").length === to.milestones.filter((entry) => entry.color === "done").length,
-    "Every finished milestone arrived finished",
-  );
-  check(
-    JSON.stringify(after.milestones.map((entry) => `${entry.project} ${entry.milestone}`)) ===
-      JSON.stringify(to.milestones.map((entry) => `${entry.project} ${entry.milestone}`)),
-    "The target lists them in the source's order",
-  );
 
   const again = await carry("--from", source.path, "--to", target.path);
   show("Again, without --skip-existing", again);
   check(again.code === 1, "A second run is refused, exit 1");
-  check(!again.out.includes("Sending ") && /^Refused: the target already holds 13 milestones/mu.test(again.err), "It says it sent nothing");
+  check(!again.out.includes("Sending ") && again.err.startsWith(`Refused: the target already holds ${String(SEEDED)} milestones`), "It says it sent nothing");
   const unchanged = await state(target);
   check(
     JSON.stringify(unchanged.milestones.map((entry) => entry.updated_at)) === JSON.stringify(to.milestones.map((entry) => entry.updated_at)),
@@ -358,24 +415,28 @@ async function prove(source: V1Service, target: V1Service): Promise<void> {
   show("With --skip-existing", skip);
   check(skip.code === 0, "With --skip-existing it exits 0");
   check(
-    skip.out.split("\n").filter((line) => line.startsWith("Sent ")).length === 1 && /^Sending \d+ of 13: \{"agent":"claude","project":"Carry Beta","milestone":"M12"/mu.test(skip.out),
+    skip.out.split("\n").filter((line) => line.startsWith("Sent ")).length === 1 && skip.out.includes(` of ${String(SEEDED)}: {"agent":"claude","project":"Carry Beta","milestone":"M12"`),
     "It sent only Carry Beta M12",
   );
   const last = await state(target);
   const alpha = last.milestones.find((entry) => milestoneKey(entry.project, entry.milestone) === milestoneKey("Carry Alpha", "T01"));
   check(alpha?.project === "CARRY ALPHA" && alpha.active_hours === 2.75, "The agent's newer report of Carry Alpha T01 was kept");
-  check(last.milestones.length === 13, "The target holds all 13 again");
+  check(last.milestones.length === SEEDED, `The target holds all ${String(SEEDED)} again`);
 }
 
-const source = await start(true);
-const target = await start(false);
+const services: V1Service[] = [];
 try {
-  await prove(source, target);
+  for (const testClock of [true, false, false]) {
+    services.push(await start(testClock));
+  }
+  const [source, target, second] = services as [V1Service, V1Service, V1Service];
+  await prove(source, target, second);
 } catch (error) {
   check(false, `The proof ran to its end: ${error instanceof Error ? error.message : String(error)}`);
 } finally {
-  await stopService(source);
-  await stopService(target);
+  for (const service of services) {
+    await stopService(service);
+  }
 }
 process.stdout.write(failures === 0 ? "\nEvery check passed.\n" : `\n${String(failures)} checks failed.\n`);
 process.exitCode = failures === 0 ? 0 : 1;
