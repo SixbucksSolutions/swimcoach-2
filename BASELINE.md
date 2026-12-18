@@ -59,12 +59,14 @@ without the architect's word, and MUST NOT change what 1.0 does.
 | 2 | [`baseline/allowed/02-fixtures-readme-points-at-formulas.patch`](baseline/allowed/02-fixtures-readme-points-at-formulas.patch) | `contract/fixtures/README.md`: the places that say where a value is defined point at `api.md` 6.3's formulas, or at 6.2 for `stalled`, instead of the prototype's `trend_of()`, `progress()`, `chance_to_finish()`, `lane_sig()` and page lines. Both tables' column "Prototype source" becomes "Defined by". Wording only. The record of how the generator made the fixtures from the prototype is unchanged, because it is still true | The prototype stays behind, so a pointer to it points at nothing. The architect, 2026-12-17, on pull request 1 |
 | 3 | [`baseline/allowed/03-state-schema-points-at-formulas.patch`](baseline/allowed/03-state-schema-points-at-formulas.patch) | `contract/schemas/state.schema.json`: the `description` of `trend` names `api.md` 6.3's formulas instead of the prototype's `trend_of()`. Every other byte of the schema is 1.0's | The same as 2 |
 | 4 | [`baseline/allowed/04-notices-add-preact.patch`](baseline/allowed/04-notices-add-preact.patch) | `THIRD-PARTY-NOTICES.md` gains a section for Preact, after 1.0's sections, which are unchanged. Its license is in `third_party/preact/LICENSE` | 2.0's page ships Preact to the browser, and 1.0's has no Preact. The architect, 2026-12-17, on pull request 3 |
+| 5 | [`baseline/allowed/05-notices-match-2.0.patch`](baseline/allowed/05-notices-match-2.0.patch) | `THIRD-PARTY-NOTICES.md` names 2.0's paths where 1.0's named its own: the files that use each component, and `package.json` where 1.0 pinned Commander in `cli/package.json`. jose is 6.3.1, the version `package.json` pins. Ajv is also pinned in `package.json` and used by a unit test. The Inter typeface is served as a file rather than embedded. The license texts it links, under `third_party/jose/`, `ajv/`, `playwright/` and `commander/`, are in this repository, copied from the npm packages at the pinned versions; each is byte for byte 1.0's copy (Playwright's LICENSE with LF line endings, as the notice says). No component and no license changes | The notices are a legal notice, and they MUST match what 2.0 ships (epic #0115's comment of 2026-12-17). 1.0's `docs/planning/2.0-questions.md`, item 28.1, and the architect, 2026-12-18, on localswim #0151 |
 
 ```text allowed-differences
 baseline/allowed/01-api-math-as-formulas.patch
 baseline/allowed/02-fixtures-readme-points-at-formulas.patch
 baseline/allowed/03-state-schema-points-at-formulas.patch
 baseline/allowed/04-notices-add-preact.patch
+baseline/allowed/05-notices-match-2.0.patch
 ```
 
 ## 1.0's source, which MUST NOT be here
