@@ -6,6 +6,11 @@
 // The tables are made when they are missing, so a new Durable Object needs no migration. A change to them MUST keep
 // reading what an earlier build of 2.0 stored, because nothing migrates the board.
 //
+// Every table and index the store makes MUST have a name that starts with `sc2_`, and the store MUST NOT read, change
+// or drop any other. For a moment after a deploy, another version's class can still run in 2.0's object and make its
+// own tables there (localswim #0137: on swimcoach-test, 1.0's class made tables under the plain names this store used,
+// and `CREATE TABLE IF NOT EXISTS` then kept them). The prefix keeps such tables apart from 2.0's.
+//
 // Names are stored as plain text, and a name that holds a lone surrogate MUST come out as 1.0's does (the architect,
 // 2026-12-17: 2.0 matches 1.0 here, and the contract's "stored spelling" goes to Terry). The report schema accepts a
 // lone surrogate (contract/README.md). A Durable Object's SQLite stores it as its three raw bytes, compares those bytes
@@ -31,7 +36,7 @@ export const RETENTION_SECONDS = 14 * 24 * 60 * 60;
 export const DUPLICATE_SECONDS = 60;
 
 const TABLES = [
-  `CREATE TABLE IF NOT EXISTS milestones (
+  `CREATE TABLE IF NOT EXISTS sc2_milestones (
     key TEXT PRIMARY KEY NOT NULL,
     project TEXT NOT NULL,
     milestone TEXT NOT NULL,
@@ -50,7 +55,7 @@ const TABLES = [
     move_hours REAL NOT NULL,
     trend_from REAL NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS samples (
+  `CREATE TABLE IF NOT EXISTS sc2_samples (
     id INTEGER PRIMARY KEY,
     key TEXT NOT NULL,
     at REAL NOT NULL,
@@ -59,8 +64,8 @@ const TABLES = [
     total INTEGER NOT NULL,
     needs_terry INTEGER NOT NULL
   )`,
-  "CREATE INDEX IF NOT EXISTS samples_by_key ON samples (key, id)",
-  "CREATE INDEX IF NOT EXISTS samples_by_at ON samples (at)",
+  "CREATE INDEX IF NOT EXISTS sc2_samples_by_key ON sc2_samples (key, id)",
+  "CREATE INDEX IF NOT EXISTS sc2_samples_by_at ON sc2_samples (at)",
 ] as const;
 
 const MILESTONE_COLUMNS =
@@ -166,7 +171,7 @@ export class BoardStore {
   #report(report: Report, at: number): ReportOutcome {
     const sql = this.#sql;
     const key = keyOf(report.project, report.milestone);
-    const found = sql.exec(`SELECT ${MILESTONE_COLUMNS} FROM milestones WHERE key = ?`, key)[0];
+    const found = sql.exec(`SELECT ${MILESTONE_COLUMNS} FROM sc2_milestones WHERE key = ?`, key)[0];
     const previous = found === undefined ? undefined : toMilestone(found).record;
     if (previous !== undefined && at < previous.updated_at) {
       return { kind: "clock_went_backward" };
@@ -195,7 +200,7 @@ export class BoardStore {
     // Step 2: the newest report is the snapshot, its spelling the display spelling.
     const lanes = report.lanes;
     sql.exec(
-      `INSERT OR REPLACE INTO milestones (${MILESTONE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO sc2_milestones (${MILESTONE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       key,
       report.project,
       report.milestone,
@@ -223,7 +228,7 @@ export class BoardStore {
       sample = "none";
     } else {
       const newestRow = sql.exec(
-        `SELECT ${SAMPLE_COLUMNS} FROM samples WHERE key = ? ORDER BY id DESC LIMIT 1`,
+        `SELECT ${SAMPLE_COLUMNS} FROM sc2_samples WHERE key = ? ORDER BY id DESC LIMIT 1`,
         key,
       )[0];
       const newest = newestRow === undefined ? undefined : toSample(newestRow);
@@ -239,7 +244,7 @@ export class BoardStore {
         sample = "duplicate";
       } else {
         sql.exec(
-          `INSERT INTO samples (${SAMPLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO sc2_samples (${SAMPLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)`,
           key,
           at,
           report.active_hours,
@@ -266,13 +271,13 @@ export class BoardStore {
     const sql = this.#sql;
     return sql.transaction((): StopOutcome => {
       const key = keyOf(request.project, request.milestone);
-      const found = sql.exec(`SELECT ${MILESTONE_COLUMNS} FROM milestones WHERE key = ?`, key)[0];
+      const found = sql.exec(`SELECT ${MILESTONE_COLUMNS} FROM sc2_milestones WHERE key = ?`, key)[0];
       if (found === undefined) {
         return { kind: "not_tracked" };
       }
       const { record } = toMilestone(found);
-      sql.exec("DELETE FROM samples WHERE key = ?", key);
-      sql.exec("DELETE FROM milestones WHERE key = ?", key);
+      sql.exec("DELETE FROM sc2_samples WHERE key = ?", key);
+      sql.exec("DELETE FROM sc2_milestones WHERE key = ?", key);
       return { kind: "stopped", project: record.project, milestone: record.milestone };
     });
   }
@@ -282,9 +287,9 @@ export class BoardStore {
     const sql = this.#sql;
     // Each milestone's samples are found by its key as read back, as 1.0 finds them (see the top of this file).
     return sql.transaction(() =>
-      sql.exec(`SELECT ${MILESTONE_COLUMNS} FROM milestones`).map((row) => {
+      sql.exec(`SELECT ${MILESTONE_COLUMNS} FROM sc2_milestones`).map((row) => {
         const { key, record } = toMilestone(row);
-        const samples = sql.exec(`SELECT ${SAMPLE_COLUMNS} FROM samples WHERE key = ? ORDER BY id`, key).map(toSample);
+        const samples = sql.exec(`SELECT ${SAMPLE_COLUMNS} FROM sc2_samples WHERE key = ? ORDER BY id`, key).map(toSample);
         return { record, samples };
       }),
     );
@@ -295,10 +300,10 @@ export class BoardStore {
     const sql = this.#sql;
     const before = now - RETENTION_SECONDS;
     return sql.transaction(() => {
-      const counted = sql.exec("SELECT count(*) AS n FROM samples WHERE at < ?", before)[0];
+      const counted = sql.exec("SELECT count(*) AS n FROM sc2_samples WHERE at < ?", before)[0];
       const count = counted === undefined ? 0 : numberOf(counted, "n");
       if (count > 0) {
-        sql.exec("DELETE FROM samples WHERE at < ?", before);
+        sql.exec("DELETE FROM sc2_samples WHERE at < ?", before);
       }
       return count;
     });

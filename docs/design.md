@@ -562,6 +562,11 @@ export declare class BoardStore {
 - **`store` and `metrics` share only `server/records.ts`,** which holds types alone. No code of one runs the other.
 - **The adapters:** `server/store/sql-durable.ts` wraps a Durable Object's `ctx.storage.sql` and
   `ctx.storage.transactionSync`; `server/store/sql-node.test-support.ts` wraps `node:sqlite` for the part's tests.
+- **Every table and index the store makes MUST have a name that starts with `sc2_`, and the store MUST NOT read,
+  change or drop any other.** Another version's class can run in 2.0's object for a moment after a deploy and create
+  its own tables there: on `swimcoach-test`, 1.0's class did, under the plain names the store first used, and
+  `CREATE TABLE IF NOT EXISTS` then kept them (localswim #0137, `docs/proofs/real-address.md`). The part's tests,
+  over `node:sqlite` and in a Durable Object, run the store beside such tables and check they are left as they were.
 
 ### 2.6 `api`: the Worker
 

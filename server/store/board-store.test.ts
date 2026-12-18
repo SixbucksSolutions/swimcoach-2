@@ -6,6 +6,7 @@ import type { Lanes, Report } from "../../shared/contract.ts";
 import type { TrackedMilestone } from "../records.ts";
 import type { Sql, SqlValue } from "./api.ts";
 import { BoardStore } from "./api.ts";
+import { foreignState, ownNames, plantForeignTables } from "./foreign-tables.test-support.ts";
 import { durableBytes, nodeSql } from "./sql-node.test-support.ts";
 
 const T0 = 1_794_573_043.25;
@@ -472,7 +473,7 @@ describe("api.md 4.4: what a report does", () => {
     let failSamples = false;
     const sql: Sql = {
       exec(query: string, ...bindings: SqlValue[]) {
-        if (failSamples && query.startsWith("INSERT INTO samples")) {
+        if (failSamples && query.startsWith("INSERT INTO sc2_samples")) {
           throw new Error("Disk full");
         }
         return inner.exec(query, ...bindings);
@@ -646,5 +647,50 @@ describe("The board's storage itself", () => {
     assert.equal(record.cap_hours, 167.99999999999997);
     assert.equal(record.updated_at, 1_794_573_043.123456);
     assert.equal(samples[0]?.at, 1_794_573_043.123456);
+  });
+});
+
+describe("Tables another class made in the same storage (localswim #0137)", () => {
+  test("The store's own tables and indexes are named sc2_, and nothing else", () => {
+    const { sql } = fresh();
+    assert.deepEqual(ownNames(sql), ["sc2_milestones", "sc2_samples", "sc2_samples_by_at", "sc2_samples_by_key"]);
+    const others = sql.exec(
+      "SELECT name FROM sqlite_master WHERE name NOT LIKE 'sc2\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'",
+    );
+    assert.deepEqual(others, []);
+  });
+
+  test("Beside foreign milestones and samples tables, the store works and never reads, changes or drops them", () => {
+    const database = new DatabaseSync(":memory:");
+    const sql = nodeSql(database);
+    plantForeignTables(sql);
+    const before = foreignState(sql);
+    assert.equal(before.milestones.length, 1);
+    assert.equal(before.samples.length, 1);
+
+    const store = new BoardStore(sql);
+    assert.deepEqual(store.read(), [], "The foreign milestone is not on 2.0's board");
+    store.report(report({ active_hours: 1 }), T0);
+    const duplicate = store.report(report({ active_hours: 1 }), T0 + 30);
+    assert.equal(duplicate.kind === "stored" && duplicate.sample, "duplicate");
+    store.report(report({ milestone: "M13" }), T0 + 60);
+    assert.deepEqual(store.stop({ project: "FGA", milestone: "M13" }), {
+      kind: "stopped",
+      project: "FGA",
+      milestone: "M13",
+    });
+    store.report(report({ active_hours: 3 }), T0 + 15 * 86_400);
+    assert.equal(store.prune(T0 + 15 * 86_400), 1);
+    const tracked = only(store);
+    assert.equal(tracked.record.milestone, "M12");
+    assert.deepEqual(
+      tracked.samples.map((sample) => [sample.at, sample.active_hours]),
+      [[T0 + 15 * 86_400, 3]],
+    );
+
+    const again = new BoardStore(sql);
+    assert.deepEqual(again.read(), store.read(), "A store made again over the same storage finds 2.0's board");
+    assert.deepEqual(foreignState(sql), before, "The foreign tables, their indexes and their rows are as they were");
+    assert.deepEqual(ownNames(sql), ["sc2_milestones", "sc2_samples", "sc2_samples_by_at", "sc2_samples_by_key"]);
   });
 });

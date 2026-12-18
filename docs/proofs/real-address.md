@@ -9,10 +9,12 @@ RFC 2119 keywords; the capitals are load-bearing.
 
 ## The answer
 
-**Not proven yet.** The first run, at commit `51d9b33` on 2026-12-18 from 9:30am to 9:38am EST, passed steps 0 to 4
-as written, and failed step 5: `State: 500; with the test clock header: 400`. 1.0 was put back by this document, and
-step 6 did not run. [The keeper's run](#the-keepers-run) says more. The steps now watch the Worker's log (step 3a)
-and give the board's Durable Object up to 5 minutes after the deploy (step 5), and the next run is to come.
+**Not proven yet.** Two runs on 2026-12-18 passed steps 0 to 4 as written and failed step 5 with a `500`, and 1.0
+was put back after each. Run 2's log showed why ([The keeper's run](#the-keepers-run)). For a few seconds after the
+deploy, 2.0's object still ran 1.0's class, which made its own tables there, under the plain names 2.0's store then
+used. Once the object ran 2.0's class, `CREATE TABLE IF NOT EXISTS` kept those tables, and 2.0's queries failed on
+them. **This pull request changes 2.0's store so that it cannot happen again:** every table and index it makes is
+named `sc2_` (design 2.5), and its tests run it beside such tables. Run 3 is to come.
 
 ## What it proves
 
@@ -280,11 +282,19 @@ Host is swimcoach-test: true
 State: 200; with the test clock header: 400
 ```
 
-- **If the first status is `404` or `500`, wait 30 seconds with `timeout /t 30 /nobreak`, and run the probe again, up
-  to 10 times: 5 minutes in all**, as long as Wrangler's longest deferred update of a Durable Object's code. `404` is
-  1.0 still answering. `500` is the Worker failing: 2.0's first run here got one 19 seconds after the deploy, from
-  its call into the board's Durable Object, which MAY still have been running 1.0's code. **Report every probe line
-  with the time it ran**, in `h:mmam` form.
+- **If the first status is `404` or `500`, wait 30 seconds, and run the probe again, up to 10 times: 5 minutes in
+  all**, as long as Wrangler's longest deferred update of a Durable Object's code. Wait with this, which works
+  without a console too, where cmd's `timeout` was refused:
+
+```bat
+powershell -NoProfile -Command Start-Sleep 30
+```
+
+- **The first tries after the deploy MAY be `500`, for up to a minute or two.** `404` is 1.0 still answering. A
+  `500` whose log entry in `tail.txt` says `The RPC receiver does not implement the method "state"` is 2.0's Worker
+  calling the board's Durable Object while that object still runs 1.0's class (run 2). That is expected, and the
+  retry waits it out. A `500` with any other error is still retried, and reported.
+- **Report every probe line with the time it ran**, in `h:mmam` form.
 - **If it is still not `State: 200; with the test clock header: 400` after 5 minutes, that is a failure:** keep the
   log of step 3a running, and go to [Putting 1.0 back](#putting-10-back).
 - `with the test clock header: 200` means the switch is on, and API-080 would fail: go to
@@ -365,8 +375,11 @@ for the minutes between step 4 and step 7. The plan's turn 5 (#0139) deploys the
 
 - `swimcoach-test` answers with 1.0 again, as in step 2. Its live record is 1.0's, so the `off` of this run's flag
   is no longer there.
-- 2.0's own board object, `swimcoach-2.0-board`, stays in the namespace. After a pass it holds nothing, since the
-  tier stopped what it wrote; after a failure, at most what the suite wrote before it stopped. 1.0 never opens it.
+- 2.0's own board object, `swimcoach-2.0-board`, stays in the namespace. Its `sc2_` tables hold no milestone after a
+  pass, since the tier stopped what it wrote; after a failure, at most what the suite wrote before it stopped.
+- **That object also holds the tables 1.0's class made in it** in runs 1 and 2, and MAY again in the first seconds
+  after any deploy. 2.0's store ignores them: it never reads, changes or drops a table not named `sc2_` (design 2.5).
+  Nothing removes them.
 - **2.0 never opens 1.0's board object, or the swap proof's** (design 2.6). `swimcoach-test`'s 1.0 board object MAY
   still hold state from 1.0's earlier runs. 2.0 uses its own object, so the 41 cases see none of it.
 - **But 1.0's board object sets a daily alarm**, so in the minutes 2.0 is deployed it could wake under 2.0's class,
@@ -449,6 +462,26 @@ At commit `51d9b33`, on 2026-12-18, from 9:30am to 9:38am EST, as the architect 
 - **1.0 was put back** by [Putting 1.0 back](#putting-10-back), and step 2's probe then read as it did before the
   deploy. Step 6 did not run.
 
-### Run 2
+### Run 2: failed at step 5, and the log showed why
+
+At commit `89d7dff`, on 2026-12-18, as the architect relayed it. Steps 0 to 4 passed as in run 1, and the deploy ran
+from 9:47:05am to 9:47:15am. The log of step 3a held these errors from 2.0, the probe's tries among them:
+
+| Time | The Worker's log |
+| --- | --- |
+| 9:47:33am | `The request failed unexpectedly. TypeError: The RPC receiver does not implement the method "state".` |
+| Nine tries, 9:48:03am to 9:52:07am | `The request failed unexpectedly. Error: no such column: needs_me at offset 135: SQLITE_ERROR` |
+
+- **The first error:** 18 seconds after the deploy, the object still ran 1.0's class, which has no `state` method.
+  That class also made its own tables in 2.0's object, `swimcoach-2.0-board`.
+- **The other nine:** once the object ran 2.0's class, its store's `CREATE TABLE IF NOT EXISTS` kept the tables the
+  old class had made under the same plain names, and 2.0's queries failed on their columns. Run 1 had done the same,
+  so the object already held them.
+- **1.0 was put back** by [Putting 1.0 back](#putting-10-back), and step 6 did not run.
+- **The fix is in this pull request:** the store's tables and indexes are named `sc2_`, and its tests, over
+  `node:sqlite` and in a Durable Object under workerd, plant tables named as the old ones, with other columns and a
+  row each, and show the store works beside them and leaves them as they were.
+
+### Run 3
 
 **Not run yet.** The keeper's output goes here, with every address and identifier removed, in this pull request.
