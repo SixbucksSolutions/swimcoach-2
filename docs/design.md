@@ -1313,17 +1313,19 @@ Lint and format are the repository card's choice, and every part follows them.
   fail when it writes any file but `index.html` that the list does not take, so that a file the build writes is never
   a `404`. A style sheet MUST name the typeface by its path there, `/fonts/InterVariable-latin.woff2`; the build fails
   when none does.
-- **`index.html` preloads what the page loads**, so that the browser asks for every module at once instead of one
+- **`index.html` preloads every module the page loads**, so that the browser asks for them all at once instead of one
   import at a time: a `<link rel="modulepreload">` for each module `main.js` imports, directly or not, found by
-  reading the built modules' static imports (the build fails on a dynamic one), and a `<link rel="preload">` for the
-  typeface, which the page waits for before it reveals itself (UX-247).
-- **Every preloaded file MUST be asked for by its version**, `<path>?v=<the first 16 hexadecimal digits of the
-  SHA-256 of its bytes>`: the module script's `src`, an import map entry for every other module, each preload, and the
-  typeface's `url()` in the built style sheets. WebKit runs a preloaded module or font that it already holds on a
-  reload without asking the server, so a plain path would let a load after a release run the last release's files
-  (measured 2026-12-18 by localswim #0146, [`docs/proofs/real-address.md`](proofs/real-address.md), "Fewer round
-  trips"). `index.html` is asked for on every load and names each version, so a load after a release gets that
-  release's files, as UX-268 asks. The paths stay those of section 2.6: the Worker routes by the path alone.
+  reading the built modules' static imports. The build fails on a dynamic one.
+- **Every preloaded module MUST be asked for by its version**, `<path>?v=<the first 16 hexadecimal digits of the
+  SHA-256 of its bytes>`: the module script's `src`, an import map entry for every other module, and each preload.
+  WebKit runs a preloaded module that it already holds on a reload without asking the server, so a plain path would
+  let a load after a release run the last release's modules (measured 2026-12-18 by localswim #0146,
+  [`docs/proofs/real-address.md`](proofs/real-address.md), "Fewer round trips"). `index.html` is asked for on every
+  load and names each version, so a load after a release gets that release's files, as UX-268 asks. The paths stay
+  those of section 2.6: the Worker routes by the path alone.
+- **The typeface MUST NOT be preloaded or versioned.** A preload under its plain path would be reused as a module is,
+  and the browser suite's UX-107 case holds every font request by a path that ends in `.woff2`, which a version
+  escapes: with one, that case failed. The frame's sheet asks for it by its plain path, as the page did before.
 - **The Worker is bundled by Wrangler**, when it runs locally and when it deploys, as every Worker is. No other
   bundler is used.
 - **`dist/page` is what both the Worker and the browser suite serve.** The suite's `--local dist/page` reads the same

@@ -904,21 +904,22 @@ reload`, after 789 ms, with `Error: The page did not reveal itself within 6 s of
 
 ## Fewer round trips
 
-**Measured 2026-12-18 by the T06-S02 dev lead (localswim #0146), from 1:45pm to 2:05pm EST, on this host**, with Node
+**Measured 2026-12-18 by the T06-S02 dev lead (localswim #0146), from 1:45pm to 2:15pm EST, on this host**, with Node
 v26.15.1 and Playwright 1.65.1's WebKit, at main `d335e32` (before) and this card's build (after). The build now writes
-a `<link rel="modulepreload">` for each of the 33 modules the page loads and a `<link rel="preload">` for the typeface,
-each asked for by its version, `?v=<hash of its bytes>`, and the two empty style sheets are gone (`docs/design.md`
-4.3).
+a `<link rel="modulepreload">` for each of the 33 modules the page loads, each asked for by its version,
+`?v=<hash of its bytes>`, and the two empty style sheets are gone (`docs/design.md` 4.3). The typeface is asked for
+as before.
 
 ### How it was measured
 
 - **The proxy:** a scratch server on 127.0.0.1 that served a built page folder and held every response for a set
   time: 0, 40, 100 or 300 ms. It sent the Worker's `Cache-Control: public, max-age=0, must-revalidate` and an
-  `ETag`, and counted the requests it answered. It ran over HTTP/1.1, as the run of
-  [Turn 5's run 1](#turn-5s-run-1-224-of-225-and-10-put-back) did, and over HTTP/2 with a self-signed certificate,
-  as Cloudflare serves the page. Over HTTP/1.1 a browser opens at most six connections to one host, so a load of 41
-  files takes at least seven round trips whatever the page asks for first; over HTTP/2 they share one connection.
-- **The load:** WebKit, as a phone, opened `/`, the state poll answered by the script with the schema's
+  `ETag`, and counted the requests it answered. It ran over HTTP/1.1, as
+  [Turn 5's run 1](#turn-5s-run-1-224-of-225-and-10-put-back)'s proxy did, and over HTTP/2 with a self-signed
+  certificate, as Cloudflare serves the page. Over HTTP/1.1 a browser opens at most six connections to one host, so
+  a load of 41 files takes at least seven round trips whatever the page asks for first. Over HTTP/2 they share one
+  connection.
+- **The load:** WebKit, as a phone, opened `/`, with the state poll answered by the script with the schema's
   `afternoon` example, as the suite answers it. Then it reloaded ten times. Each load's time runs from the start of
   the navigation to the page's reveal, when `<html>` drops its `loading` class, which waits for the DOM, the first poll
   and the typeface (UX-247). The tables give the median.
@@ -928,36 +929,38 @@ each asked for by its version, `?v=<hash of its bytes>`, and the two empty style
 
 ### What a reload costs
 
-**After, a reload is one of two kinds.** In 7 of every 10 reloads WebKit ran the modules and the typeface it already
-held from the last load without asking for them, so the proxy saw 7 requests: `index.html`, the five style sheets and
-the manifest. In the other 3 it asked for all 41 files. Before, every reload asked for all 43.
+**After, a reload is one of two kinds.** In 7 of every 10 reloads WebKit ran the modules it already held from the last
+load without asking for them, so the proxy saw 8 requests: `index.html`, the five style sheets, the manifest and the
+typeface. In the other 3 it asked for all 41 files. Before, every reload asked for all 43.
 
-| Each response held | HTTP/1.1 before: 43 requests | HTTP/1.1 after: 41 requests | HTTP/1.1 after: 7 requests | HTTP/2 before: 43 requests | HTTP/2 after: 41 requests | HTTP/2 after: 7 requests |
+| Each response held | HTTP/1.1 before: 43 requests | HTTP/1.1 after: 41 requests | HTTP/1.1 after: 8 requests | HTTP/2 before: 43 requests | HTTP/2 after: 41 requests | HTTP/2 after: 8 requests |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 ms | 76 ms | 67 ms | 48 ms | 80 ms | 81 ms | 72 ms |
-| 40 ms | 436 ms | 376 ms | 121 ms | 263 ms | 216 ms | 156 ms |
-| 100 ms | 964 ms | 856 ms | 245 ms | 562 ms | 388 ms | 267 ms |
-| 300 ms | 2774 ms | 2464 ms | 650 ms | 1572 ms | 987 ms | 655 ms |
+| 0 ms | 76 ms | 112 ms | 92 ms | 80 ms | 116 ms | 106 ms |
+| 40 ms | 436 ms | 406 ms | 205 ms | 263 ms | 198 ms | 202 ms |
+| 100 ms | 964 ms | 895 ms | 381 ms | 562 ms | 380 ms | 378 ms |
+| 300 ms | 2774 ms | 2507 ms | 998 ms | 1572 ms | 992 ms | 969 ms |
 
 The first load of a new browser, which asks for every file:
 
 | Each response held | HTTP/1.1 before | HTTP/1.1 after | HTTP/2 before | HTTP/2 after |
 | --- | --- | --- | --- | --- |
-| 0 ms | 107 ms | 105 ms | 147 ms | 121 ms |
-| 40 ms | 493 ms | 395 ms | 321 ms | 245 ms |
-| 100 ms | 993 ms | 875 ms | 603 ms | 434 ms |
-| 300 ms | 2799 ms | 2481 ms | 1627 ms | 1020 ms |
+| 0 ms | 107 ms | 164 ms | 147 ms | 187 ms |
+| 40 ms | 493 ms | 447 ms | 321 ms | 252 ms |
+| 100 ms | 993 ms | 904 ms | 603 ms | 430 ms |
+| 300 ms | 2799 ms | 2501 ms | 1627 ms | 1065 ms |
 
-- **Over HTTP/2, a load that asks for every file takes about 3 response times instead of about 5.5:** 987 ms
-  instead of 1572 ms at 300 ms: `index.html`, then every module, style sheet and the typeface at once, and one more
-  that this run did not trace. Before, each level of the import chain, six deep, cost one more.
-- **Over HTTP/1.1, the same load gains about 10%**, because the six connections, not the import chain, set its pace.
-- **A reload that reuses the modules takes about 2 response times** over either protocol.
+- **Over HTTP/2, as Cloudflare serves the page, a reload takes about 3.3 response times instead of about 5.2:** 992 ms
+  instead of 1572 ms at 300 ms. `index.html`, then every module and style sheet at once, then the typeface, which
+  the frame asks for once the modules have run. Before, each level of the import chain, six deep, cost one more.
+- **Over HTTP/1.1, a reload that asks for every file gains about 10%**, because the six connections, not the import
+  chain, set its pace. One that reuses the modules takes about 3.3 response times, as over HTTP/2.
+- **The 0 ms row is noise, not a cost:** the "after" runs came while the host ran other sessions' work, and a
+  millisecond-scale load moves with that.
 
-### Why every preloaded file carries its version
+### Why every preloaded module carries its version, and the typeface is not preloaded
 
-**Preloaded under its plain path, a module broke UX-268.** In a first try, the build wrote each preload with the
-module's plain path. A scratch check then released a change: it rewrote `main.js` and `kit/words.js` before each of
+**Preloaded under its plain path, a module broke UX-268.** In a first try, the build preloaded each module and the
+typeface under its plain path. A scratch check then released a change: it rewrote `main.js` and `kit/words.js` before each of
 six reloads, as a release does. Before, every reload asked for all 33 modules and ran the new ones. With plain
 preloads, 4 of 6 reloads asked for no module and ran the last release's `main.js`, with or without an `ETag`. UX-268
 says a load after a release gets that release's files.
@@ -971,7 +974,16 @@ bytes had not changed. The Worker routes by the path alone, so `?v=` changes no 
 | Reload after a release | Before | Plain preloads | Preloads by version |
 | --- | --- | --- | --- |
 | Modules asked for | 33 each time | 0 in 4 of 6, 33 in 2 of 6 | 2 in 4 of 6, 33 in 2 of 6 |
-| The new `main.js` ran | 6 of 6 | 2 of 6 | 6 of 6 |
+| The new `main.js` and `words.js` ran | 6 of 6 | 2 of 6 | 6 of 6 |
+| The typeface asked for | 6 of 6 | 2 of 6 | 6 of 6 |
+
+**A second try preloaded the typeface too, by its version, and the browser suite failed UX-107** ("If the font is not
+ready within 3 s, the page reveals anyway"), 224 of 225. The case holds every font request whose path ends in
+`.woff2`, and `?v=` escaped it, so the font arrived and the page revealed at once. Under its plain path a preload
+would be reused as a module was, against UX-268, and a new versioned path would turn a `404` into a `200`. So the
+typeface is not preloaded: the frame's sheet asks for it by its plain path, on every load, as before. That preload
+had taken a reload that reuses the modules over HTTP/2 to about 2.2 response times, 655 ms at 300 ms; without it, 969
+ms.
 
 ### The UX-154 sign-in cases
 
@@ -980,15 +992,15 @@ Passes of the 401 and the 403 case, out of 6: two cases, three runs each.
 | Each response held | Before | After |
 | --- | --- | --- |
 | 0 ms | 6 | 6 |
-| 40 ms | 3 | 4 |
-| 100 ms | 1 | 2 |
+| 40 ms | 3 | 5 |
+| 100 ms | 1 | 0 |
 | 300 ms | 0 | 0 |
 
 The redirect case passed in every run, before and after.
 
-- **What it shows:** fewer round trips leave the reload a little more of the harness's 60 steps, and no more than
-  that. The case opens a new browser context, so its reload asks for every file, over HTTP/1.1 here. With 300 ms held
-  on each response, both cases still fail every time, as 1.0's page does
-  ([Turn 5's run 1](#turn-5s-run-1-224-of-225-and-10-put-back)). The cause is still the harness's step budget,
-  1.0's `docs/planning/2.0-questions.md` item 26, and the case MAY pass or fail at a real address.
-
+- **What it shows:** fewer round trips leave the reload a little more of the harness's 60 steps at 40 ms, and do not
+  rescue it at 100 ms or 300 ms. The case opens a new browser context, so its reload asks for every file, over
+  HTTP/1.1 here, where the six connections set the pace. With 100 ms or 300 ms held on each response the 401 and 403
+  cases still fail, as 1.0's page does ([Turn 5's run 1](#turn-5s-run-1-224-of-225-and-10-put-back)). The cause is
+  still the harness's step budget, 1.0's `docs/planning/2.0-questions.md` item 26, and the case MAY pass or fail at a
+  real address.

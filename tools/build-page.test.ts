@@ -78,10 +78,10 @@ describe("buildPage", () => {
     }
   });
 
-  it("preloads the typeface by the version the frame's sheet asks for", () => {
-    const preload = /<link rel="preload" href="([^"]+)" as="font" type="font\/woff2" crossorigin>/u.exec(html)?.[1];
-    assert.ok(preload !== undefined && split(preload).path === FONT_PATH && split(preload).version !== undefined);
-    assert.ok(readFileSync(join(out, "css/frame.css"), "utf8").includes(`url("${preload}")`));
+  it("leaves the typeface to the frame's sheet, by its one path, and preloads nothing but modules", () => {
+    assert.ok(readFileSync(join(out, "css/frame.css"), "utf8").includes(`url("${FONT_PATH}")`));
+    assert.doesNotMatch(html, /<link rel="preload"/u);
+    assert.doesNotMatch(html, /\.woff2/u);
   });
 
   it("preloads every module the page loads, by its version, and every module of the page is loaded", () => {

@@ -3,18 +3,19 @@
 //
 //   node tools/build-page.ts [--out <dir>]
 //
-// Writes dist/page: index.html with its import map, its style sheets, a preload of the typeface and of every module
-// the page imports, and the icons it embeds; manifest.webmanifest; css/<part>.css, one for each part that has a
+// Writes dist/page: index.html with its import map, its style sheets, a preload of every module the page imports, and
+// the icons it embeds; manifest.webmanifest; css/<part>.css, one for each part that has a
 // sheet, every one loaded at start (UX-268); js/page/ and js/shared/ from tsc; js/vendor/, Preact's own ES modules;
 // fonts/, the typeface; icons/, the manifest's icons. Every path is on the page's own origin, and every file but
 // index.html is one the Worker serves (shared/page-files.ts): the build fails on any other. Exit 0 when built, 1
 // when a step failed.
 //
-// Every preloaded file MUST be asked for by its version, `<path>?v=<hash of its bytes>`: WebKit runs a preloaded
-// module or font it already holds on a reload without asking the server (measured 2026-12-18, localswim #0146), so
-// only a name that changes with the bytes keeps a load after a release to that release's files (UX-268).
-// index.html, which the browser asks about on every load, names each version: the module script's, the import map's
-// for every other module, and the style sheets' for the typeface.
+// Every preloaded module MUST be asked for by its version, `<path>?v=<hash of its bytes>`: WebKit runs a preloaded
+// module it already holds on a reload without asking the server (measured 2026-12-18, localswim #0146), so only a name
+// that changes with the bytes keeps a load after a release to that release's files (UX-268). index.html, which the
+// browser asks about on every load, names each version: the module script's, and the import map's for every other
+// module. The typeface MUST NOT be preloaded: a preload under its plain path would be reused as a module is, and the
+// browser suite's UX-107 case holds the font by a path that ends in .woff2, which a version would escape.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -190,19 +191,17 @@ export function buildPage(out: string): void {
 
   mkdirSync(join(out, "fonts"), { recursive: true });
   cpSync(join(ROOT, "third_party/inter", FONT_FILE), join(out, FONT_PATH));
-  const font = versioned(out, FONT_PATH);
 
   const parts = sheets();
   mkdirSync(join(out, "css"), { recursive: true });
   let fontNamed = false;
   for (const part of parts) {
     const sheet = readFileSync(join(ROOT, "page", part, `${part}.css`), "utf8");
-    const named = sheet.replaceAll(`url("${FONT_PATH}")`, `url("${font}")`);
-    fontNamed ||= named !== sheet;
-    writeFileSync(join(out, "css", `${part}.css`), named);
+    fontNamed ||= sheet.includes(`url("${FONT_PATH}")`);
+    writeFileSync(join(out, "css", `${part}.css`), sheet);
   }
   if (!fontNamed) {
-    throw new Error(`No style sheet names the typeface as url("${FONT_PATH}"), so its preload would go unused.`);
+    throw new Error(`No style sheet names the typeface as url("${FONT_PATH}"), the path the build writes it to.`);
   }
 
   mkdirSync(join(out, "js/vendor"), { recursive: true });
@@ -227,10 +226,7 @@ export function buildPage(out: string): void {
       map[path] = version;
     }
   }
-  const preloads = [
-    `<link rel="preload" href="${font}" as="font" type="font/woff2" crossorigin>`,
-    ...[...versions.values()].map((version) => `<link rel="modulepreload" href="${version}">`),
-  ];
+  const preloads = [...versions.values()].map((version) => `<link rel="modulepreload" href="${version}">`);
   const template = readFileSync(join(ROOT, "page/static", INDEX_FILE), "utf8");
   const html = fill(template, {
     MARK_SVG: markUri(),
