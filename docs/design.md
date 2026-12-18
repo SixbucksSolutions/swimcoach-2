@@ -1331,8 +1331,8 @@ Lint and format are the repository card's choice, and every part follows them.
 
 ### 4.5 CI and the claimed cases
 
-**CI's one job, `check`, belongs to no card, so no card edits `.github/workflows/ci.yml`, with one exception: T03-S02,
-Windows in CI (localswim #0129), adds the Windows job.** Beside T01-S01's steps, `check` runs, in this order: a root
+**CI's jobs, `check` and `windows`, belong to no card, so no card edits `.github/workflows/ci.yml`, with one exception:
+T03-S02, Windows in CI (localswim #0129), added the `windows` job. `main` requires both.** Beside T01-S01's steps, `check` runs, in this order: a root
 `npm ci`, `npx tsc -b`, `node --test` over the unit tests, `node tools/design-map/check.ts`, and `node
 ci/run-claims.ts`.
 
