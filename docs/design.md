@@ -725,7 +725,7 @@ export declare function startLocalService(options: LocalOptions): Promise<LocalS
 **MUST NOT know:** either service's storage. It MUST NOT send what a report cannot carry.
 
 ```text
-node tools/carry-over/run.ts --from <config> --to <config> [--dry-run]
+node tools/carry-over/run.ts --from <config> --to <config> [--dry-run] [--skip-existing]
 ```
 
 - **For each milestone of the source's state** it sends one report to the target: `agent`, `project`, `milestone`,
