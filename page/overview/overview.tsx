@@ -100,7 +100,8 @@ function fitTitle(title: HTMLElement, base: number, slot: number): void {
   // At rest, the room is the Title line's own; mid-glide, the room it will have once the Card is at rest.
   const roomOf = (): number =>
     extra === 0 ? title.clientWidth : Math.round(title.getBoundingClientRect().width + extra);
-  const room = roomOf();
+  // The first guess takes the room at rest to the fraction of a px, as 1.0's does (docs/proofs/look.md).
+  const room = extra === 0 ? title.getBoundingClientRect().width : roomOf();
   if (room <= 0) {
     return;
   }

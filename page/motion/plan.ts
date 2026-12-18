@@ -323,7 +323,10 @@ export interface AreaGlide {
  * middle of the glide, such as when the screen turns, finds the slots it will rest at. As the line comes, #pages
  * starts taller than it will be, with its bottom on the dots, and the section's padding-bottom takes the difference.
  * As the line goes, #pages keeps its height and its bottom passes under the dots, and the overview's own padding keeps
- * the room below the cards, so that the scroll keeps its place. The GO CODE REVIEW line, which sticks to the bottom,
+ * the room below the cards, so that the scroll keeps its place. That padding is the room rounded up to a whole px: the
+ * section's clientHeight, and so the scroll's range, grows in whole px, by up to that much, and a padding short of it
+ * would clamp the scroll by a px (UX-235, 9 half slots of 112.5 px scrolled to the end on the phone). The extra
+ * fraction of a px is empty room below the last card, gone at rest. The GO CODE REVIEW line, which sticks to the bottom,
  * is held where it was. While the card area's top is above the line's bottom, the line is cut off there.
  */
 export function planArea(from: number, pad: number, warnGap: number, lineShows: boolean): AreaGlide {
@@ -335,7 +338,7 @@ export function planArea(from: number, pad: number, warnGap: number, lineShows: 
         { marginTop: "0px", marginBottom: "0px" },
       ],
       section: null,
-      inner: [{ paddingBottom: px(room) }, { paddingBottom: "0px" }],
+      inner: [{ paddingBottom: px(Math.ceil(room)) }, { paddingBottom: "0px" }],
       bar: [{ bottom: px(room) }, { bottom: "0px" }],
       warn: null,
     };

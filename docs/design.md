@@ -1231,8 +1231,7 @@ tools/local-service/    the local service                                       
 tools/carry-over/       the carry-over                                             carry
 tools/build-page.ts     the page's build                                           frame
 tools/design-map/       the check of section 6's map                               this card
-ci/run-claims.ts        runs the suites' claimed cases (section 4.5)               this card
-ci/claims/              one claims file per part                                   each part's card
+tools/look-diff/        compares renders with 1.0's (docs/proofs/look.md)          T05-S02
 contract/ acceptance/ design/ docs/ third_party/ baseline/ ci/                     T01-S01, copied or its own
 package.json, package-lock.json, wrangler.jsonc                                    see 4.2
 tsconfig.json, tsconfig.base.json, <area>/tsconfig.json, <area>/tsconfig.test.json see 4.2
@@ -1292,7 +1291,6 @@ turn 2 edit them. A turn 2 card that needs another dependency or setting asks th
 | `acceptance:cli` | `npm run build && node tools/local-service/run.ts -- node acceptance/cli/run.ts --command node --command command/main.ts` |
 | `acceptance:ui` | `npm run build && node acceptance/ui/run.ts --local dist/page` |
 | `acceptance:live` | `npm run build && node tools/local-service/run.ts -- node acceptance/live/run.ts --command node --command command/main.ts` |
-| `acceptance:claims` | `node ci/run-claims.ts`: the claimed cases of every suite (section 4.5) |
 
 Lint and format are the repository card's choice, and every part follows them.
 
@@ -1331,47 +1329,35 @@ Lint and format are the repository card's choice, and every part follows them.
 | `project`, `alerts`, `awake`, `departed` | `node:test` of any pure module the card makes | Their browser cases |
 | `motion` | `node:test` of its plan: which thing moves where, in which phase | Its browser cases |
 
-- **A page part's browser cases run on the built page** with `node acceptance/ui/run.ts --local dist/page`, and MAY be
-  narrowed with `--cases` to a module that lists the cases of the part's ledger rows, until turn 5, when every suite
-  runs whole (section 4.5). The suite answers the page's
-  polls itself, so no server is needed. On this host every WebKit run MUST be wrapped in `dev/webkit-slot.sh`
+- **A page part's browser cases run on the built page** with `node acceptance/ui/run.ts --local dist/page`. In turns 2
+  to 4 they MAY be narrowed with `--cases` to a module that lists the cases of the part's ledger rows; from turn 5 on
+  the suite runs whole (section 4.5). The suite answers the page's polls itself, so no server is needed. On this host every WebKit run MUST be wrapped in `dev/webkit-slot.sh`
   (`AGENTS.md`, "The host").
 - **A pure module of the page is `.ts`, not `.tsx`, and imports no DOM**, so Node tests it as it is.
 - **Each part's tests MUST NOT run another part's code**, but `shared/` and `page/kit/words.ts`. They MAY import
   another part's types.
 
-### 4.5 CI and the claimed cases
+### 4.5 CI and the suites
 
-**CI's jobs, `check` and `windows`, belong to no card, so no card edits `.github/workflows/ci.yml`, with one exception:
-T03-S02, Windows in CI (localswim #0129), added the `windows` job. `main` requires both.** Beside T01-S01's steps,
-`check` runs, in this order: a root `npm ci`, `npx tsc -b`, `node --test` over the unit tests, `node
-tools/design-map/check.ts`, and `node ci/run-claims.ts`.
+**CI's jobs, `check` and `windows`, belong to no card, so no card edits `.github/workflows/ci.yml`, with two exceptions:
+T03-S02, Windows in CI (localswim #0129), added the `windows` job, and T05-S02, The look (localswim #0139), took the
+claims step out and made CI run every suite whole. `main` requires both jobs.** Beside T01-S01's steps, `check` runs, in
+this order: a root `npm ci`, `npx tsc -b`, `node --test` over the unit tests, `node tools/design-map/check.ts`, then
+every suite whole, with no narrowing: `npm run acceptance:api`, `npm run acceptance:cli`, WebKit's install (`npx
+--prefix acceptance playwright install --with-deps webkit`), `npm run acceptance:ui` and `npm run acceptance:live`
+(section 4.2, "Scripts"). `windows` runs the command suite whole, 56 of 56, through `bin\swimcoach.cmd` in cmd and the
+local service.
 
-**A card says which suite cases its part makes pass in a claims file of its own**, `ci/claims/<part>.json`, and only
-that card writes it. The one step runs exactly the claimed cases, so a card adds its cases to CI without touching a
-file another card touches, and a case nobody claims yet does not fail every pull request.
+- **From turn 5 (localswim #0138) on, CI MUST run every suite whole.** A case that fails fails the pull request.
+- **On this host, a run of the browser suite or the live suite MUST go through `dev/webkit-slot.sh`** (`AGENTS.md`,
+  "The host"), for example `dev/webkit-slot.sh npm run acceptance:ui`. CI's runners need no slot.
 
-```json
-{ "api": ["API-010"], "ui": ["UX-058", "UX-059"], "cli": false, "live": false }
-```
-
-- **`api`** lists case ids of `acceptance/api/cases/`. They run in the `full` tier with the test clock, and those of
-  them that are clock-free run again in the `clock-free` tier without it, each through the local service.
-- **`ui`** lists ledger rows. A browser case runs when every row it proves is claimed, by any part, on the built page.
-- **`cli`** and **`live`** are `true` or `false`: those suites cannot run a part of themselves, so the card that makes
-  the last of their cases pass claims all of them.
-- **Every key is required**, and an unknown key, a malformed id or an `api` id the suite does not hold fails the step.
-  An id MAY be claimed by more than one part; it runs once.
-- **With no claims file, the step runs no suite and passes.** It is in CI from this card on, with none.
-- **The API suite is narrowed with its own `--cases` flag**, and the browser suite with its; nothing under
-  `acceptance/` changes for it.
-- **From turn 5 (localswim #0138) on, CI MUST run every suite whole, with no narrowing.** Claims are for turns 2 to 4,
-  while the parts are being built. T05-S02, The look (localswim #0139), ends them: it takes the claims step out of CI
-  and makes CI run all four suites whole, with `npm run acceptance:api`, `acceptance:cli`, `acceptance:ui` and
-  `acceptance:live`.
-- **T03-S02's proof** is its Windows job running the command suite whenever any part has claimed it (`"cli": true`;
-  `api` claims it, since T03-S01), through the local service, on every pull request. All 56 of the command suite's cases
-  run there once turn 5 runs the suites whole.
+**In turns 2 to 4 CI ran only the claimed cases**, while the parts were being built, so that a case nobody had made pass
+yet did not fail every pull request. Each card listed the suite cases its part made pass in a claims file of its own,
+`ci/claims/<part>.json` (for example `{ "api": ["API-010"], "ui": ["UX-058", "UX-059"], "cli": false, "live": false }`),
+and one step, `node ci/run-claims.ts`, ran exactly those cases, narrowing the API suite and the browser suite with their
+own `--cases` flags. The `windows` job ran the command suite once a part had claimed it. T05-S02 removed `ci/claims/`,
+`ci/run-claims.ts` and the step, and they are in the history of `main` before it.
 
 ## 5. Where 2.1's push would go
 

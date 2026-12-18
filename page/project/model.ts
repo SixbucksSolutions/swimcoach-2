@@ -346,7 +346,7 @@ const CAP = 3;
 const LABEL_ROOM = 9;
 const DECIMALS = 100;
 
-/** A number in percent, kept to two decimals for the page's attributes. */
+/** A number in percent, kept to two decimals for the polyline's points. The line at 1.00 and the labels keep theirs. */
 function pct(value: number): number {
   return Math.round(value * DECIMALS) / DECIMALS;
 }
@@ -385,9 +385,9 @@ export function chartOf(m: Milestone): Chart | null {
       return `${String(pct(x))},${String(pct(heightOf(Math.min(rtr, CAP))))}`;
     })
     .join(" ");
-  const one = pct(heightOf(1));
+  const one = heightOf(1);
   const lastValue = Math.min(last[1], CAP);
-  const endAt = pct(heightOf(lastValue));
+  const endAt = heightOf(lastValue);
   let end: Chart["end"] = null;
   if (Math.abs(endAt - one) > LABEL_ROOM) {
     end = { text: lastValue.toFixed(2), at: endAt };

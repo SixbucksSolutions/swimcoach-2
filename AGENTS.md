@@ -83,9 +83,9 @@ as `BASELINE.md` says.
 ## CI
 
 **Every pull request and every push to `main` runs two jobs, `check` and `windows`, and `main` requires both.** `windows`
-(localswim #0129) runs the command suite on a Windows runner, in cmd, through `bin\swimcoach.cmd` and the local service,
-whenever a claims file says `"cli": true`; by hand on Windows that is `node tools\local-service\run.ts -- node
-acceptance\cli\run.ts --command bin\swimcoach.cmd`. `check` runs:
+(localswim #0129) runs the whole command suite on a Windows runner, in cmd, through `bin\swimcoach.cmd` and the local
+service; by hand on Windows that is `node tools\local-service\run.ts -- node acceptance\cli\run.ts --command
+bin\swimcoach.cmd`. `check` runs every suite whole (localswim #0139, [`docs/design.md`](docs/design.md) section 4.5):
 
 | Step | Run it by hand with |
 | --- | --- |
@@ -96,10 +96,14 @@ acceptance\cli\run.ts --command bin\swimcoach.cmd`. `check` runs:
 | The type check of every project | `npx tsc -b` |
 | The unit tests | `node --test "shared/**/*.test.ts" "server/**/*.test.ts" "command/**/*.test.ts" "page/**/*.test.ts" "tools/**/*.test.ts" "ci/**/*.test.ts"` |
 | The design's map of the contract and the UX ledger | `node tools/design-map/check.ts` |
-| The suites' claimed cases ([`docs/design.md`](docs/design.md) section 4.5) | `dev/webkit-slot.sh node ci/run-claims.ts` |
+| The API suite, full with the test clock and then clock-free | `npm run acceptance:api` |
+| The command suite | `npm run acceptance:cli` |
+| WebKit for the browser suite and the live suite | `npx --prefix acceptance playwright install --with-deps webkit` |
+| The browser suite | `dev/webkit-slot.sh npm run acceptance:ui` |
+| The live suite | `dev/webkit-slot.sh npm run acceptance:live` |
 
-**Run by hand on this host, `node ci/run-claims.ts` MUST go through [`dev/webkit-slot.sh`](dev/webkit-slot.sh)**, as the
-table shows, because it installs WebKit and runs the browser suite's claimed cases.
+**Run by hand on this host, the browser suite and the live suite MUST go through
+[`dev/webkit-slot.sh`](dev/webkit-slot.sh)**, as the table shows, because both drive WebKit.
 
 A pull request whose `check` or `windows` fails MUST NOT merge. A branch is deleted when its pull request merges.
 
@@ -111,9 +115,8 @@ A pull request whose `check` or `windows` fails MUST NOT merge. A branch is dele
   `SWIMCOACH_WEBKIT_SLOTS` or `~/.config/swimcoach/webkit-slots` says otherwise, and only the architect changes that
   file. Its first slot is the lock `/tmp/swimcoach-webkit.lock`, which a plain `flock /tmp/swimcoach-webkit.lock
   <command>` also takes. **A dev lead runs only the browser cases of its own card on this host**, with one exception:
-  CI's claims step, run by hand as `dev/webkit-slot.sh node ci/run-claims.ts`, runs every card's claimed browser cases.
-  CI runs the claimed browser cases on every pull request (design 4.5); from turn 5 (localswim #0138) on, it runs the
-  whole browser suite.
+  before opening a pull request it runs the whole browser suite and the live suite, as CI's `check` does, through the
+  slot. From turn 5 (localswim #0138) on, CI runs every suite whole on every pull request (design 4.5).
 - **The disk:** if `df -h /` passes 80%, stop and tell the architect.
 - **AWS, Cloudflare and their credentials stay with the keeper on Terry's laptop.** Nothing on this host deploys. A card
   that needs a deploy writes down exactly what to run, and the architect asks the keeper.

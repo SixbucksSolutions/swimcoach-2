@@ -26,9 +26,9 @@
   gap: 12px;
   height: var(--slot);
   padding: 12px 18px;
-  overflow: hidden;
   border-radius: 18px;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   /* The RTR is sized from the Card's own height, so that it follows the Card as it glides (UX-181, UX-235). */
   container-type: size;
 }
@@ -115,60 +115,40 @@
 /* ---- The RTR and its clock hand (UX-057 to UX-067, UX-145, UX-146) ----
    The RTR is the largest size, between 18 and 52 px, that keeps a vertical hand 16 px from the Card's edge: the hand
    reaches 1.3 em from the RTR's center, which is the Card's. The Card's height is its own, read through its container
-   (cqh, of its content box, 24 px less than the Card): half of it less 16 px is 50cqh less 4 px. The hand is a 0.75 em square whose center is 0.925 em
-   from the last digit's center, so a 3 o'clock hand's inked tip (21 of its 24 units) is 1.20625 em right of it. The
-   block's right padding puts that tip on the Card's 18 px padding edge: 1.20625 em less half the last digit. */
+   (cqh, of its content box, 24 px less than the Card): half of it less 16 px is 50cqh less 4 px. The hand is a 0.8 em
+   square centered on the last digit and moved 0.9 em the way it points (page/kit/hand.tsx), so a 3 o'clock hand's
+   inked tip (21 of its 24 units) is 1.2 em right of the digit's center. The block's right padding, 0.883 em, puts
+   that tip on the Card's 18 px padding edge: 1.2 em less half the last digit, 0.317 em, as the hero's reach is. The
+   line box is the page's 1.35; the glyphs sit at its middle whatever its height. */
 
 .ov .pc .rt {
   position: relative;
+  display: flex;
   flex: none;
+  align-items: center;
   align-self: center;
-  padding-right: calc(1.20625em - var(--digit-half));
+  padding-right: 0.883em;
   font-size: clamp(18px, calc((50cqh - 4px) / 1.3), 52px);
   font-weight: 900;
-  line-height: 1;
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   white-space: nowrap;
   opacity: 1;
-  --digit-half: 0.3173em;
 }
 
+/* The last digit, a flex item of its own as the digits before it are: laid out as 1.0's, to the 64th of a px. */
 .ov .pc .pivot {
   position: relative;
-  display: inline-block;
+  display: block;
 }
 
+/* From the last digit's center: page/kit/hand.tsx centers it there, turns it and moves it out. */
 .ov .pc svg.hand {
   position: absolute;
-  top: calc(50% - 0.375em + var(--hand-y));
-  left: calc(50% - 0.375em + var(--hand-x));
-  width: 0.75em;
-  height: 0.75em;
-}
-
-.ov .pivot.to-sharp_up {
-  --hand-x: 0em;
-  --hand-y: -0.925em;
-}
-
-.ov .pivot.to-up {
-  --hand-x: 0.654em;
-  --hand-y: -0.654em;
-}
-
-.ov .pivot.to-flat {
-  --hand-x: 0.925em;
-  --hand-y: 0em;
-}
-
-.ov .pivot.to-down {
-  --hand-x: 0.654em;
-  --hand-y: 0.654em;
-}
-
-.ov .pivot.to-sharp_down {
-  --hand-x: 0em;
-  --hand-y: 0.925em;
+  top: 50%;
+  left: 50%;
+  width: 0.8em;
+  height: 0.8em;
 }
 
 /* ---- The GO CODE REVIEW line (UX-175) ---- */
@@ -198,6 +178,7 @@
   letter-spacing: 0.04em;
   text-align: center;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* ---- The empty state (UX-176, UX-207) ---- */

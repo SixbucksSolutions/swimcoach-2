@@ -136,8 +136,8 @@ describe("slotGeometry", () => {
     assert.equal(geometry.top(2), 2 * (geometry.slot + GAP));
   });
 
-  it("leaves the GO CODE REVIEW line 38.2 px: the 10 px gap and a 28.2 px line (UX-175)", () => {
-    assert.ok(Math.abs(DONE_ROOM - 38.2) < 1e-9);
+  it("leaves the GO CODE REVIEW line 38 px: the 10 px gap and a 28.2 px line, in whole px as 1.0 does (UX-175)", () => {
+    assert.equal(DONE_ROOM, 38);
   });
 });
 

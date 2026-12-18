@@ -15,8 +15,7 @@
     "acceptance:api": "npm run build && node tools/local-service/run.ts --test-clock -- node acceptance/api/run.ts --suite full && node tools/local-service/run.ts -- node acceptance/api/run.ts --suite clock-free",
     "acceptance:cli": "npm run build && node tools/local-service/run.ts -- node acceptance/cli/run.ts --command node --command command/main.ts",
     "acceptance:ui": "npm run build && node acceptance/ui/run.ts --local dist/page",
-    "acceptance:live": "npm run build && node tools/local-service/run.ts -- node acceptance/live/run.ts --command node --command command/main.ts",
-    "acceptance:claims": "node ci/run-claims.ts"
+    "acceptance:live": "npm run build && node tools/local-service/run.ts -- node acceptance/live/run.ts --command node --command command/main.ts"
   },
   "dependencies": {
     "commander": "15.0.0",
