@@ -102,6 +102,13 @@ describe("agedFeed", () => {
     assert.equal(agedFeed(example("stale"), example("stale").now), "stale");
     assert.equal(agedFeed(example("afternoon"), example("afternoon").now), "live");
   });
+
+  it("is still LIVE at exactly 25 minutes, and STALE a second later (UX-234)", () => {
+    const body = aged("afternoon", 25);
+    assert.equal(body.thresholds.stale_minutes, 25);
+    assert.equal(agedFeed(body, body.now), "live");
+    assert.equal(agedFeed(body, body.now + 1), "stale");
+  });
 });
 
 describe("healthWord", () => {

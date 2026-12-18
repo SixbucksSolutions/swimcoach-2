@@ -55,3 +55,12 @@ export function heldIndex(
   }
   return { was, now };
 }
+
+/**
+ * Whether a glide that PageApi.go() started has ended, given where the strip is and the event that says so: it has
+ * arrived when the strip is within 1 px of the target's left, and it has ended anywhere at scrollend, so that go()'s
+ * promise always settles, even when a finger stops the glide elsewhere or the target is out of reach.
+ */
+export function glideEnded(scrollLeft: number, target: number, event: "scroll" | "scrollend"): boolean {
+  return event === "scrollend" || Math.abs(scrollLeft - target) <= 1;
+}

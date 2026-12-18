@@ -7,7 +7,7 @@ import type { Milestone, StateBody } from "../../shared/contract.ts";
 import { milestoneKey } from "../../shared/contract.ts";
 import type { Departures, DisplayEntry } from "../departed/api.ts";
 import { OVERVIEW } from "./api.ts";
-import { dotViews, heldIndex, sectionClass, titleOf } from "./strip.ts";
+import { dotViews, glideEnded, heldIndex, sectionClass, titleOf } from "./strip.ts";
 
 const BODY = JSON.parse(
   readFileSync(new URL("../../contract/schemas/examples/state.afternoon.json", import.meta.url), "utf8"),
@@ -100,5 +100,31 @@ describe("heldIndex", () => {
 
   it("keeps the overview first", () => {
     assert.deepEqual(heldIndex([OVERVIEW_ENTRY], [OVERVIEW_ENTRY, a, b], OVERVIEW), { was: 0, now: 0 });
+  });
+});
+
+describe("glideEnded", () => {
+  const WIDTH = 402;
+
+  it("does not end a glide at a display it passes on the way to its target", () => {
+    assert.equal(glideEnded(WIDTH, 3 * WIDTH, "scroll"), false);
+    assert.equal(glideEnded(2 * WIDTH, 3 * WIDTH, "scroll"), false);
+  });
+
+  it("ends a glide within 1 px of its target", () => {
+    assert.equal(glideEnded(3 * WIDTH, 3 * WIDTH, "scroll"), true);
+    assert.equal(glideEnded(3 * WIDTH - 0.5, 3 * WIDTH, "scroll"), true);
+    assert.equal(glideEnded(3 * WIDTH + 1, 3 * WIDTH, "scroll"), true);
+    assert.equal(glideEnded(3 * WIDTH - 2, 3 * WIDTH, "scroll"), false);
+  });
+
+  it("ends a glide at scrollend anywhere, so a finger that stops it elsewhere settles it", () => {
+    assert.equal(glideEnded(WIDTH, 3 * WIDTH, "scrollend"), true);
+    assert.equal(glideEnded(517, 3 * WIDTH, "scrollend"), true);
+  });
+
+  it("ends a glide whose target is out of reach once it stops", () => {
+    assert.equal(glideEnded(1440, 3 * WIDTH, "scroll"), false);
+    assert.equal(glideEnded(1440, 3 * WIDTH, "scrollend"), true);
   });
 });

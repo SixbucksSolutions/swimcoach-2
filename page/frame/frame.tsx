@@ -15,9 +15,10 @@ import type { ProjectProps } from "../project/api.ts";
 import { answerKind, readBody } from "./answer.ts";
 import type { Device, DisplayKey, DrawHooks, Health, PageApi, Unsubscribe } from "./api.ts";
 import { BREATH_CLASS, OVERVIEW } from "./api.ts";
+import { TABLET_MIN_SIDE, tabletViewport } from "./device.ts";
 import { type HealthView, healthView, healthWord } from "./health.ts";
 import { claimReload, type ReloadReason } from "./reloads.ts";
-import { dotViews, heldIndex, sectionClass } from "./strip.ts";
+import { dotViews, glideEnded, heldIndex, sectionClass } from "./strip.ts";
 
 /** The parts the frame draws, from their faces. */
 export interface Parts {
@@ -51,8 +52,6 @@ const FADE_MS = 300;
 const MS_PER_SECOND = 1000;
 
 /** The iPad's scale over the phone's design (UX-220), and the screen side that makes a tablet (UX-216). */
-const TABLET_SCALE = 1.09;
-const TABLET_MIN_SIDE = 760;
 const PHONE_VIEWPORT = "width=device-width, initial-scale=1, viewport-fit=cover";
 
 const OUT: Keyframe[] = [{ opacity: 1 }, { opacity: 0 }];
@@ -84,17 +83,10 @@ function detectDevice(): Device {
   return "phone";
 }
 
-/**
- * UX-220, UX-221: the tablet lays out at the screen's shorter side over 1.09, rounded, and is shown at that side over
- * the width. Turned sideways it keeps the scale, and lays out as wide as the longer side allows.
- */
+/** UX-220, UX-221: puts the tablet's viewport on its screen, as tabletViewport() works it out. */
 function fitTablet(meta: HTMLMetaElement): void {
-  const shorter = Math.min(screen.width, screen.height);
-  const longer = Math.max(screen.width, screen.height);
-  const width = Math.round(shorter / TABLET_SCALE);
-  const scale = shorter / width;
-  const across = matchMedia("(orientation: landscape)").matches ? longer : shorter;
-  const content = `width=${String(Math.round(across / scale))}, initial-scale=${scale.toFixed(6)}, viewport-fit=cover`;
+  const landscape = matchMedia("(orientation: landscape)").matches;
+  const content = tabletViewport(screen.width, screen.height, landscape);
   if (meta.content !== content) {
     meta.content = content;
   }
@@ -246,6 +238,8 @@ export function createFrame(): Frame {
   let domReady = document.readyState !== "loading";
   let revealing = false;
   let glideDone: (() => void) | null = null;
+  /** The left of the display that go() glides to: its promise settles there, or at scrollend anywhere. */
+  let glideTarget = 0;
 
   function subscribe<T>(set: Set<T>, item: T): Unsubscribe {
     set.add(item);
@@ -340,9 +334,10 @@ export function createFrame(): Frame {
     const left = index * width();
     glideDone?.();
     glideDone = null;
-    if (pages.scrollLeft === left) {
+    if (Math.abs(pages.scrollLeft - left) <= 1) {
       return Promise.resolve();
     }
+    glideTarget = left;
     const arrived = new Promise<void>((resolve) => {
       glideDone = resolve;
     });
@@ -626,11 +621,12 @@ export function createFrame(): Frame {
         finger = false;
       });
     }
-    const atRest = (): void => {
+    const atRest = (event: Event): void => {
       if (restIndex() !== lit) {
         drawDots();
       }
-      if (glideDone !== null && pages.scrollLeft % Math.max(width(), 1) === 0) {
+      const type = event.type === "scrollend" ? "scrollend" : "scroll";
+      if (glideDone !== null && glideEnded(pages.scrollLeft, glideTarget, type)) {
         const done = glideDone;
         glideDone = null;
         done();
