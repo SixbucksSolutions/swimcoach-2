@@ -1,5 +1,18 @@
 // page/awake/api.ts — face. A stub by T02-S06; built by T03-S06.
 import type { PageApi } from "../frame/api.ts";
+import { createAwake, type LockApi } from "./awake.ts";
 
 /** Called once at start. Listens to page.onGesture and page.onVisible. */
-export function installAwake(_page: PageApi): void {}
+export function installAwake(page: PageApi): void {
+  const awake = createAwake({
+    capped: page.device !== "tablet",
+    hidden: () => page.hidden(),
+    // Read at the time of use, and looked at for its value: a browser without wake locks gives undefined
+    // (page-hooks.md, "Browser calls the suite replaces").
+    wakeLock: () => (navigator as { readonly wakeLock?: unknown }).wakeLock as LockApi | null | undefined,
+    setTimeout: (run, ms) => setTimeout(run, ms),
+    clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  });
+  page.onGesture(() => awake.gesture());
+  page.onVisible((visible) => awake.visible(visible));
+}
