@@ -31,8 +31,6 @@ const TITLE_STEP = 0.1;
 const TITLE_TRIES = 20;
 /** An RTR size that differs by less than this, in px, is its size at rest. */
 const SAME_FIGURE_PX = 0.01;
-/** A slot height that differs by less than this is the same slot. */
-const SAME_SLOT_PX = 0.01;
 const GTK = "GO TO KEYBOARD";
 /** A Card's Title line, within the Card. */
 const TITLE = ".nm > b";
@@ -278,7 +276,12 @@ export function installOverview(page: PageApi, motion: OverviewMotion, strip: Ov
     }
   }
 
-  /** The Card display area changed size, as the warning line came or went or the screen turned: refit the slots. */
+  /**
+   * The Card display area changed size, as the warning line came or went or the screen turned: refit the slots. Any
+   * change of slot redraws, however small: the last refit of a glide is the slot at rest, and one skipped there would
+   * leave the slots resting a few thousandths of a px off, by the processor's timing (localswim #0150). The area is the
+   * section's own height and padding, which the slots do not set, so a redraw changes no later refit's slot.
+   */
   function refit(): void {
     const body = page.board();
     if (body === null || drawn === null) {
@@ -287,11 +290,41 @@ export function installOverview(page: PageApi, motion: OverviewMotion, strip: Ov
     const model = overviewModel(body);
     const geometry = slotGeometry(model, area(model), page.device);
     const was = drawn.frame.geometry;
-    if (geometry.half !== was.half || Math.abs(geometry.slot - was.slot) > SAME_SLOT_PX) {
+    if (geometry.half !== was.half || geometry.slot !== was.slot) {
       page.redraw();
     } else {
       fitTitles();
     }
+    refitAtRest();
+  }
+
+  /** The wait for the section's glide to end, while there is one: never more than one at a time. */
+  let settling: Promise<void> | null = null;
+
+  /**
+   * While the section's padding glides, the ResizeObserver can fire for the last time before the glide ends: #pages's
+   * laid-out size stops changing a frame or so before the padding reaches rest. So a refit during a glide waits for
+   * the glide to end and refits once more (localswim #0150). It waits only on the section's own animations, not its
+   * subtree's, and on none that runs forever, so the Cards' breath is never waited on. A refit that finds a wait
+   * already pending adds none. A cancelled glide rejects its finished promise; allSettled waits for that too, and the
+   * refit after it does nothing if the overview has nothing drawn. At rest no glide runs, so this waits on nothing.
+   */
+  function refitAtRest(): void {
+    const display = section();
+    if (display === null || settling !== null) {
+      return;
+    }
+    const gliding = display.getAnimations().filter((anim) => {
+      const timing = anim.effect?.getComputedTiming();
+      return anim.playState === "running" && timing !== undefined && timing.iterations !== Infinity;
+    });
+    if (gliding.length === 0) {
+      return;
+    }
+    settling = Promise.allSettled(gliding.map((anim) => anim.finished)).then(() => {
+      settling = null;
+      refit();
+    });
   }
 
   page.onDraw({
