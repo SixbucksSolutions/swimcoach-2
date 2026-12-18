@@ -61,7 +61,8 @@ function signalStatus(signal: NodeJS.Signals): number {
 /**
  * Runs the command with --config added, and resolves with run.ts's status, as 1.0 gives it: the command's own when it
  * exits, 1 when it cannot be started or a signal ends it, and 128 + the signal's number when SIGINT or SIGTERM reaches
- * run.ts. Such a signal is passed on, and run.ts waits for the command to end, so that it is never left running.
+ * run.ts. Either signal sends the command SIGTERM, as 1.0 does, and run.ts waits for the command to end, so that it is
+ * never left running.
  */
 function runCommand(command: readonly string[], config: string): Promise<number> {
   const [program = "", ...rest] = command;
@@ -71,7 +72,7 @@ function runCommand(command: readonly string[], config: string): Promise<number>
     let ended = false;
     const pass = (signal: NodeJS.Signals): void => {
       received ??= signal;
-      child.kill(signal);
+      child.kill("SIGTERM");
     };
     for (const signal of SIGNALS) {
       process.on(signal, pass);

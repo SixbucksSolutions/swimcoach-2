@@ -24,8 +24,8 @@ node tools/local-service/run.ts [--test-clock]
 - **With a command,** the exit status is the command's own. Scripts and CI SHOULD use this form: there is nothing to
   wait for and nothing to stop. A command that cannot be started ends `run.ts` with `The command did not run: ` and
   the system's words, and status 1; so does a command a signal ends, with no words. SIGINT or SIGTERM sent to `run.ts`
-  is passed on to the command, and once the command has ended `run.ts` exits 130 or 143, whatever the command's own
-  status.
+  sends the command SIGTERM, as 1.0 does, and once the command has ended `run.ts` exits 130 or 143, whatever the
+  command's own status.
 - **Without one,** it prints one line once the service answers, `Ready. Config file: <path>`, and nothing else. A
   script MAY wait for that line, and stops the service with SIGTERM (exit status 143) or SIGINT (130). SIGKILL MUST NOT
   be used: it leaves `workerd` and the config file behind.

@@ -17,8 +17,8 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /**
  * A command for run.ts to run: it reads the config it is given, asks the stand-in for `/`, and prints a line. Its first
- * argument says what it does then: "wait" until SIGINT or SIGTERM and exit 0, "kill" itself with SIGTERM, or exit with
- * that number.
+ * argument says what it does then: "wait" until SIGINT or SIGTERM, print which, and exit 0; "linger" the same, but
+ * exit about a second after the signal; "kill" itself with SIGTERM; or exit with that number.
  */
 const PROBE = join(scratch, "probe.mjs");
 writeFileSync(
@@ -34,9 +34,10 @@ writeFileSync(
     "const echo = await (await fetch(`${config.url}/`, { headers })).json();",
     "const clock = echo.settings.SWIMCOACH_TEST_CLOCK ?? null;",
     "console.log(JSON.stringify({ args, clock, config: args.at(-1), pid: process.pid }));",
-    "if (args[0] === 'wait') {",
+    "if (args[0] === 'wait' || args[0] === 'linger') {",
+    "  const delay = args[0] === 'linger' ? 1000 : 0;",
     "  for (const signal of ['SIGINT', 'SIGTERM']) {",
-    "    process.on(signal, () => { console.log(`Got ${signal}`); process.exit(0); });",
+    "    process.on(signal, () => { console.log(`Got ${signal}`); setTimeout(() => process.exit(0), delay); });",
     "  }",
     "  setInterval(() => {}, 1000);",
     "} else if (args[0] === 'kill') {",
@@ -176,7 +177,7 @@ describe("runLocal", { timeout: 120_000 }, () => {
     }
   });
 
-  test("passes SIGTERM and SIGINT on to the command, waits for it, and exits 128 + the signal's number", async () => {
+  test("sends the command SIGTERM for SIGTERM or SIGINT, as 1.0 does, and exits 128 + the signal", async () => {
     for (const [signal, expected] of [
       ["SIGTERM", 143],
       ["SIGINT", 130],
@@ -188,10 +189,33 @@ describe("runLocal", { timeout: 120_000 }, () => {
       child.kill(signal);
       const { status, stdout } = await ended;
       assert.equal(status, expected, `${signal}, though the command exited 0`);
-      assert.ok(stdout.endsWith(`Got ${signal}\n`), `The command got ${signal}: ${stdout}`);
+      const got = stdout.split("\n").at(-2);
+      assert.equal(got, "Got SIGTERM", `${signal} to run.ts`);
       assert.equal(alive(seen.pid), false, "The command is not left running");
       assert.equal(existsSync(dirname(seen.config)), false, "The config file's folder is gone");
     }
+  });
+
+  test("waits for the command to end after passing a signal on, and leaves nothing running", async () => {
+    const { child, ended } = start(["--", process.execPath, PROBE, "linger"]);
+    const seen = JSON.parse(await until(child, /\{.*\}\n/u)) as Probed;
+    let over = false;
+    const done = ended.then((result) => {
+      over = true;
+      return result;
+    });
+    const sent = Date.now();
+    child.kill("SIGTERM");
+    await new Promise((wait) => setTimeout(wait, 500));
+    assert.equal(over, false, "run.ts is still running while the command lingers");
+    assert.ok(child.pid !== undefined && alive(child.pid), "run.ts's process is alive");
+    assert.ok(alive(seen.pid), "The command is alive, finishing");
+    const { status, stdout } = await done;
+    assert.ok(Date.now() - sent >= 900, `run.ts ended ${String(Date.now() - sent)} ms after the signal`);
+    assert.equal(status, 143);
+    assert.ok(stdout.endsWith("Got SIGTERM\n"), stdout);
+    assert.equal(alive(seen.pid), false, "The command is not left running");
+    assert.equal(existsSync(dirname(seen.config)), false, "The config file's folder is gone");
   });
 
   test("exits 1 when a signal ends the command", async () => {
