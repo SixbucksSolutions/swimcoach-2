@@ -3,6 +3,9 @@
 // parse errors that state a business rule: why there is no --url, and that a command is required.
 import { readFileSync } from "node:fs";
 import { Command, CommanderError, InvalidArgumentError, type Option } from "commander";
+import { LANE_KEYS, type LaneKey } from "../shared/contract.ts";
+import { LIMITS } from "../shared/report-rules.ts";
+import { EXIT, EXIT_CODES } from "./exit.ts";
 import { capitalize } from "./words.ts";
 
 /** What the command line asked for, once Commander has parsed it. */
@@ -17,48 +20,96 @@ interface CommonOptions {
   readonly json?: true;
 }
 
-export interface ReportOptions extends CommonOptions {
-  readonly agent?: string;
-  readonly project?: string;
-  readonly milestone?: string;
-  readonly activeHours?: string;
-  readonly capHours?: string;
-  readonly readyForWork?: string;
-  readonly inProgress?: string;
-  readonly needsTerry?: string;
-  readonly readyForReview?: string;
-  readonly completed?: string;
+/** A lane's words in camel case, as Commander names the option of its flag: ready_for_work, readyForWork. */
+type CamelCase<S extends string> = S extends `${infer Head}_${infer Tail}`
+  ? `${Head}${Capitalize<CamelCase<Tail>>}`
+  : S;
+
+/** The option key of each of a report's field flags. */
+export type FieldKey = "agent" | "project" | "milestone" | "activeHours" | "capHours" | CamelCase<LaneKey>;
+
+export type ReportOptions = CommonOptions & { readonly [K in FieldKey]?: string } & {
   readonly needsMe?: string;
   readonly file?: string;
-}
+};
 
 export interface StopOptions extends CommonOptions {
   readonly project: string;
   readonly milestone: string;
 }
 
-/** A report's field flags, in the order of cli.md 2's table: each flag, its option key and its report field. */
-export const FIELD_FLAGS = [
-  ["--agent", "agent", "agent"],
-  ["--project", "project", "project"],
-  ["--milestone", "milestone", "milestone"],
-  ["--active-hours", "activeHours", "active_hours"],
-  ["--cap-hours", "capHours", "cap_hours"],
-  ["--ready-for-work", "readyForWork", "ready_for_work"],
-  ["--in-progress", "inProgress", "in_progress"],
-  ["--needs-terry", "needsTerry", "needs_terry"],
-  ["--ready-for-review", "readyForReview", "ready_for_review"],
-  ["--completed", "completed", "completed"],
-] as const;
+/** One field flag of a report: the flag, its letter, its value's name, its option key and report field, its help. */
+export interface FieldFlag {
+  readonly flag: string;
+  readonly letter: string;
+  readonly value: string;
+  readonly key: FieldKey;
+  readonly field: string;
+  readonly words: string;
+}
+
+/** Each lane's flag letter and the lane's name in the help (cli.md 2). */
+const LANE_FLAGS: { readonly [K in LaneKey]: { readonly letter: string; readonly lane: string } } = {
+  ready_for_work: { letter: "w", lane: "Ready For Work" },
+  in_progress: { letter: "i", lane: "In progress" },
+  needs_terry: { letter: "t", lane: "Needs Terry" },
+  ready_for_review: { letter: "r", lane: "Ready For Review" },
+  completed: { letter: "d", lane: "Completed" },
+};
+
+const PROJECT_WORDS = `The project, 1 to ${String(LIMITS.project)} characters`;
+const MILESTONE_WORDS = `The milestone, 1 to ${String(LIMITS.milestone)} characters`;
+
+/** A report's field flags, in the order of cli.md 2's table, the lanes in LANE_KEYS's order. */
+export const FIELD_FLAGS: readonly FieldFlag[] = [
+  {
+    flag: "--agent",
+    letter: "a",
+    value: "codex|claude",
+    key: "agent",
+    field: "agent",
+    words: "The agent sending the report",
+  },
+  { flag: "--project", letter: "p", value: "name", key: "project", field: "project", words: PROJECT_WORDS },
+  { flag: "--milestone", letter: "m", value: "name", key: "milestone", field: "milestone", words: MILESTONE_WORDS },
+  {
+    flag: "--active-hours",
+    letter: "u",
+    value: "hours",
+    key: "activeHours",
+    field: "active_hours",
+    words: `Hours of agent time used so far, 0 to ${String(LIMITS.hours)}`,
+  },
+  {
+    flag: "--cap-hours",
+    letter: "b",
+    value: "hours",
+    key: "capHours",
+    field: "cap_hours",
+    words: `The time budget in hours, over 0 and at most ${String(LIMITS.hours)}`,
+  },
+  ...LANE_KEYS.map(
+    (lane): FieldFlag => ({
+      flag: `--${lane.replaceAll("_", "-")}`,
+      letter: LANE_FLAGS[lane].letter,
+      value: "n",
+      key: laneOption(lane),
+      field: lane,
+      words: `Cards in ${LANE_FLAGS[lane].lane}, 0 to ${String(LIMITS.lane)}`,
+    }),
+  ),
+];
+
+/** The option key of a lane's flag. */
+export function laneOption(lane: LaneKey): CamelCase<LaneKey> {
+  return lane.replace(/_([a-z])/gu, (_, letter: string) => letter.toUpperCase()) as CamelCase<LaneKey>;
+}
 
 const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string })
   .version;
 
 const NO_URL = "The flag --url does not exist; the service address comes only from the config file.";
 const NO_COMMAND = "Give a command: report or stop. Run swimcoach help for the commands.";
-const EXIT_CODES =
-  "Exit codes: 0 success, 1 unexpected failure, 2 usage or validation error, 3 not tracked, 4 refused by the server, " +
-  "5 authentication failed, 6 config file problem, 7 server unreachable or failed.";
 const REPORT_NOTES = [
   "Give EITHER --file OR every field flag except --needs-me.",
   "Every report is complete: no flag has a default.",
@@ -151,31 +202,28 @@ export async function parse(
     });
 
   const report = program.command("report").description("Send one complete status report");
-  valueFlag(report, "-a, --agent <codex|claude>", "The agent sending the report");
-  valueFlag(report, "-p, --project <name>", "The project, 1 to 64 characters");
-  valueFlag(report, "-m, --milestone <name>", "The milestone, 1 to 32 characters");
-  valueFlag(report, "-u, --active-hours <hours>", "Hours of agent time used so far, 0 to 168");
-  valueFlag(report, "-b, --cap-hours <hours>", "The time budget in hours, over 0 and at most 168");
-  valueFlag(report, "-w, --ready-for-work <n>", "Cards in Ready For Work, 0 to 999");
-  valueFlag(report, "-i, --in-progress <n>", "Cards in In progress, 0 to 999");
-  valueFlag(report, "-t, --needs-terry <n>", "Cards in Needs Terry, 0 to 999");
-  valueFlag(report, "-r, --ready-for-review <n>", "Cards in Ready For Review, 0 to 999");
-  valueFlag(report, "-d, --completed <n>", "Cards in Completed, 0 to 999");
-  valueFlag(report, "-q, --needs-me <sentence>", "Optional. One sentence of 1 to 200 characters: what Terry must do");
+  for (const field of FIELD_FLAGS) {
+    valueFlag(report, `-${field.letter}, ${field.flag} <${field.value}>`, field.words);
+  }
+  valueFlag(
+    report,
+    "-q, --needs-me <sentence>",
+    `Optional. One sentence of 1 to ${String(LIMITS.needs_me)} characters: what Terry must do`,
+  );
   const file = valueFlag(
     report,
     "-f, --file <path|->",
     "Read the whole report as JSON from a file, or - for standard input",
   );
-  file.conflicts([...FIELD_FLAGS.map(([, key]) => key), "needsMe"]);
+  file.conflicts([...FIELD_FLAGS.map((field) => field.key), "needsMe"]);
   commonFlags(report);
   report.addHelpText("after", `\n${REPORT_NOTES}`).action((options: ReportOptions) => {
     parsed = { kind: "report", options };
   });
 
   const stop = program.command("stop").description("Stop tracking one milestone and delete its history");
-  valueFlag(stop, "-p, --project <name>", "The project, 1 to 64 characters").makeOptionMandatory();
-  valueFlag(stop, "-m, --milestone <name>", "The milestone, 1 to 32 characters").makeOptionMandatory();
+  valueFlag(stop, "-p, --project <name>", PROJECT_WORDS).makeOptionMandatory();
+  valueFlag(stop, "-m, --milestone <name>", MILESTONE_WORDS).makeOptionMandatory();
   commonFlags(stop);
   stop.addHelpText("after", `\n${STOP_NOTES}`).action((options: StopOptions) => {
     parsed = { kind: "stop", options };
@@ -187,14 +235,14 @@ export async function parse(
     if (!(error instanceof CommanderError)) {
       throw error;
     }
-    if (error.exitCode === 0) {
-      return { kind: "exit", code: 0 };
+    if (error.exitCode === EXIT.ok) {
+      return { kind: "exit", code: EXIT.ok };
     }
     if (error.code === "commander.help") {
       // Commander asks for help when no command, or no known one after help, was given.
       stderr(`${NO_COMMAND}\n`);
     }
-    return { kind: "exit", code: 2 };
+    return { kind: "exit", code: EXIT.usage };
   }
-  return parsed ?? { kind: "exit", code: 2 };
+  return parsed ?? { kind: "exit", code: EXIT.usage };
 }
