@@ -1359,8 +1359,8 @@ file another card touches, and a case nobody claims yet does not fail every pull
   and makes CI run all four suites whole, with `npm run acceptance:api`, `acceptance:cli`, `acceptance:ui` and
   `acceptance:live`.
 - **T03-S02's proof** is its Windows job running the command suite whenever any part has claimed it (`"cli": true`;
-  `api` claims it, since T03-S01), through the local service, on every pull request. All 56 of the command suite's cases run there once turn 5 runs the suites
-  whole.
+  `api` claims it, since T03-S01), through the local service, on every pull request. All 56 of the command suite's cases
+  run there once turn 5 runs the suites whole.
 
 ## 5. Where 2.1's push would go
 
