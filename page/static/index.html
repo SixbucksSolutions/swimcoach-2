@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" class="loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>swimcoach</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="swimcoach">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="application-name" content="swimcoach">
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" type="image/svg+xml" href="@MARK_SVG@">
+<link rel="apple-touch-icon" href="@TOUCH_PNG@">
+@STYLESHEETS@
+<style>#brand{background-image:url("@MARK_SVG@")}</style>
+<script type="importmap">@IMPORT_MAP@</script>
+</head>
+<body>
+<div id="phone">
+<header></header>
+<div id="warn"></div>
+<div id="pages"></div>
+<nav id="dots"></nav>
+</div>
+<script type="module" src="/js/page/main.js"></script>
+</body>
+</html>

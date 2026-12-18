@@ -1,0 +1,54 @@
+// page/motion/api.ts — face. A stub that moves nothing by T02-S06; built by T04-S01.
+import type { OverviewModel, SlotGeometry, SlotItem } from "../overview/api.ts";
+
+/** One drawing of the overview at rest. */
+export interface OverviewFrame {
+  readonly model: OverviewModel;
+  readonly geometry: SlotGeometry;
+}
+
+/** A copy of something that leaves, which the overview draws with the class "ghost" until play() is done with it. */
+export interface Ghost {
+  readonly key: string;
+  readonly item: SlotItem | "donebar";
+  readonly top: number;
+  readonly height: number;
+}
+
+export interface OverviewDom {
+  readonly pages: HTMLElement;
+  readonly warn: HTMLElement;
+  readonly cards: HTMLElement | null;
+  readonly doneBar: HTMLElement | null;
+  card(key: string): HTMLElement | null;
+  ghost(key: string): HTMLElement | null;
+}
+
+/** Why nothing may move now (UX-190, UX-235, UX-251). Read at the time of the call. */
+export interface MotionGate {
+  readonly firstRender: boolean;
+  readonly reduced: boolean;
+  readonly hidden: boolean;
+  readonly onOverview: boolean;
+}
+
+export interface OverviewMotion {
+  /** As the overview draws `next`: the copies of what leaves, each drawn in the items' keyed array at its old place. */
+  leaving(prev: OverviewFrame | null, next: OverviewFrame): readonly Ghost[];
+  /** In the overview's onDraw `before`: reads where everything is, before the render() that draws the next frame. */
+  measure(dom: OverviewDom): void;
+  /** In the overview's onDraw `after`, in the same task: starts every move from the places measured, or none. */
+  play(prev: OverviewFrame | null, next: OverviewFrame, dom: OverviewDom, gate: MotionGate): void;
+  /** In the overview's onWarn, in the task that wrote the warning line's text: starts the glide around it, or none. */
+  warn(before: number, after: number, dom: OverviewDom, gate: MotionGate): void;
+}
+
+/** The overview's motion. The stub moves nothing and draws no ghost. */
+export function createOverviewMotion(): OverviewMotion {
+  return {
+    leaving: () => [],
+    measure: () => undefined,
+    play: () => undefined,
+    warn: () => undefined,
+  };
+}
