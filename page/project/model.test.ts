@@ -76,6 +76,27 @@ describe("the hero", () => {
     assert.equal(heroOf(over, small.now).call, "Over budget");
     assert.equal(heroOf(as(green, {}, { rtr: null }), now).big, null);
   });
+  it("gives the server's reason in words, whatever the other fields would say (design 3.1)", () => {
+    const cases: [Milestone, string][] = [
+      // Each body's other fields point to another call: only `reason` decides.
+      [as(green, { reason: "toss_up", stale: true, stalled: true }, { call: "on_time" }), "Toss-up"],
+      [as(yellow, { reason: "on_time" }, { call: "running_late", too_early: true }), "On time"],
+      [as(green, { reason: "running_late" }, { call: "on_time" }), "Running late"],
+      [as(green, { reason: "stalled", active_minutes_since_move: 52 }, { call: "running_late" }), "No move in 52m of work"],
+      [as(green, { reason: "too_early" }, { call: "on_time", too_early: false }), "Too early to call"],
+      [as(green, { reason: "silent", stale: false, updated_at: now - 1800 }), "Agent silent for 30m"],
+      [as(green, { reason: "done", stale: true }, { call: "running_late" }), "Done"],
+      [as(under, { reason: "under_budget", active_hours: 9 }), "Under budget"],
+      [as(over, { reason: "over_budget", active_hours: 0.5 }), "Over budget"],
+    ];
+    for (const [m, words] of cases) {
+      assert.equal(heroCall(m, now), words, `reason ${m.reason}`);
+    }
+  });
+  it("draws the hand by the call: none for a silent reason, even with stale false", () => {
+    assert.equal(heroOf(as(green, { reason: "silent", stale: false }), now).bin, null);
+    assert.equal(heroOf(as(green, { reason: "on_time", stale: true }), now).bin, "sharp_up");
+  });
   it("gives a red display the call it would have without its ask, in api.md 6.6's order (UX-249)", () => {
     const ask = { color: "red" as const, reason: "needs_terry" as const, needs_me: "Choose" };
     const cases: [Milestone, string][] = [

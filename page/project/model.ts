@@ -1,10 +1,11 @@
 // What a project's display shows, worked out from one milestone (docs/design.md, section 2.12). Pure, so Node tests
 // it as it is. RFC 2119 keywords; the capitals are load-bearing.
 //
-// Every verdict comes from the server (api.md 6): this module only puts the server's numbers into words and places.
-// The one rule it applies itself is api.md 6.6's for the hero of a red display, which shows the call the milestone
-// would have without its ask: the server gives only `needs_terry` there (UX-249).
-import type { Color, LaneKey, Milestone, Thresholds, TrendBin } from "../../shared/contract.ts";
+// Every verdict comes from the server (api.md 6): this module only puts the server's `reason`, `color` and numbers into
+// words and places, and MUST NOT work a verdict out again. The one rule it applies itself is api.md 6.6's for the hero
+// of a red display, which shows the call the milestone would have without its ask, where the server gives only
+// `needs_terry` (UX-249).
+import type { Color, LaneKey, Milestone, Reason, Thresholds, TrendBin } from "../../shared/contract.ts";
 import { binWords, fmtCap, fmtDuration, fmtHours, fmtMinutes, fmtTime } from "../kit/words.ts";
 
 const PERCENT = 100;
@@ -35,37 +36,77 @@ function silentFor(m: Milestone, now: number): string {
   return fmtDuration(now - m.updated_at);
 }
 
+/** A reason the hero puts into words: every reason but `needs_terry`, which the hero never names (api.md 6.6). */
+export type CallReason = Exclude<Reason, "needs_terry">;
+
 /**
- * The call in the hero: the reason's words (api.md 6.6). A red display gives the words of the first row after
- * `needs_terry` that the milestone matches, in the table's order (UX-249).
+ * The reason a red display's hero gives: the first row after `needs_terry` in api.md 6.6's table that the milestone
+ * matches. The server gives only `needs_terry` for a red milestone, and the table says the hero shows this call
+ * (UX-249), so this is the one place the page reads the table's rows. Every other display gives the server's reason.
  */
-export function heroCall(m: Milestone, now: number): string {
+function redCall(m: Milestone): CallReason {
   const ratio = m.mode === "ratio";
-  if (m.color === "done") {
-    return "Done";
-  }
   if (m.stale) {
-    return `Agent silent for ${silentFor(m, now)}`;
+    return "silent";
   }
   if (ratio && m.metrics.call === "running_late") {
-    return "Running late";
+    return "running_late";
   }
   if (!ratio && m.active_hours > m.cap_hours) {
-    return "Over budget";
+    return "over_budget";
   }
   if (ratio && m.stalled) {
-    return `No move in ${fmtDuration(m.active_minutes_since_move * SECONDS_PER_MINUTE)} of work`;
+    return "stalled";
   }
   if (ratio && m.metrics.call === "toss_up") {
-    return "Toss-up";
+    return "toss_up";
   }
   if (ratio && m.metrics.too_early) {
-    return "Too early to call";
+    return "too_early";
   }
   if (ratio) {
-    return "On time";
+    return "on_time";
   }
-  return "Under budget";
+  return "under_budget";
+}
+
+/** The reason the hero gives: the server's own, but for `needs_terry`. */
+export function callReason(m: Milestone): CallReason {
+  if (m.reason === "needs_terry") {
+    return redCall(m);
+  }
+  return m.reason;
+}
+
+/** The words for each reason (api.md 6.6; UX-273 for the budgets). */
+export function reasonWords(reason: CallReason, m: Milestone, now: number): string {
+  switch (reason) {
+    case "done":
+      return "Done";
+    case "silent":
+      return `Agent silent for ${silentFor(m, now)}`;
+    case "running_late":
+      return "Running late";
+    case "over_budget":
+      return "Over budget";
+    case "stalled":
+      return `No move in ${fmtDuration(m.active_minutes_since_move * SECONDS_PER_MINUTE)} of work`;
+    case "toss_up":
+      return "Toss-up";
+    case "too_early":
+      return "Too early to call";
+    case "on_time":
+      return "On time";
+    case "under_budget":
+      return "Under budget";
+    default:
+      return reason satisfies never;
+  }
+}
+
+/** The call in the hero: the words of the server's reason, or of a red display's call (UX-249). */
+export function heroCall(m: Milestone, now: number): string {
+  return reasonWords(callReason(m), m, now);
 }
 
 /** The large RTR as its text, split before its last digit, which holds the clock hand. */
@@ -77,7 +118,7 @@ export interface BigRtr {
 export interface Hero {
   /** Null when the hero has no large RTR: a small block, or no RTR to show (UX-140, UX-231, UX-276). */
   readonly big: BigRtr | null;
-  /** The clock hand, or null when none is drawn: no trend, a silent agent, or a finished block (UX-276). */
+  /** The clock hand, or null when none is drawn: no trend, or a call of silent or done (UX-276, UX-092). */
   readonly bin: TrendBin | null;
   /** The words over the call: "RTR · sharp up", "RTR", or null when there is no large RTR (UX-259). */
   readonly label: string | null;
@@ -85,7 +126,8 @@ export interface Hero {
 }
 
 export function heroOf(m: Milestone, now: number): Hero {
-  const call = heroCall(m, now);
+  const reason = callReason(m);
+  const call = reasonWords(reason, m, now);
   const rtr = m.metrics.rtr;
   if (m.mode !== "ratio" || rtr === null) {
     return { big: null, bin: null, label: null, call };
@@ -93,7 +135,7 @@ export function heroOf(m: Milestone, now: number): Hero {
   const text = rtr.toFixed(2);
   const big = { head: text.slice(0, -1), last: text.slice(-1) };
   const bin = m.metrics.trend_bin;
-  if (bin === null || m.stale || m.color === "done") {
+  if (bin === null || reason === "silent" || reason === "done") {
     return { big, bin: null, label: "RTR", call };
   }
   return { big, bin, label: `RTR · ${binWords(bin).toLowerCase()}`, call };

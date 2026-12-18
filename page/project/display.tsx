@@ -31,7 +31,7 @@ function HeroPart(props: { readonly hero: Hero; readonly tone: Tone }): VNode {
       hand = <Hand bin={hero.bin} />;
     }
     big = (
-      <div class={`big k-${tone} at-${hero.bin ?? "none"}`}>
+      <div class={`big pk-${tone} at-${hero.bin ?? "none"}`}>
         {hero.big.head}
         <span class="ld">
           {hero.big.last}
@@ -49,7 +49,7 @@ function HeroPart(props: { readonly hero: Hero; readonly tone: Tone }): VNode {
       {big}
       <div class="lab">
         {hero.label}
-        <b class={`k-${tone}`}>{hero.call}</b>
+        <b class={`pk-${tone}`}>{hero.call}</b>
       </div>
     </div>
   );
@@ -63,14 +63,14 @@ function ChartPart(props: { readonly chart: Chart | null; readonly tone: Tone })
   let end: VNode | null = null;
   if (chart.end !== null) {
     end = (
-      <span class={`end k-${tone}`} style={`top: ${String(chart.end.at)}%`}>
+      <span class={`end pk-${tone}`} style={`top: ${String(chart.end.at)}%`}>
         {chart.end.text}
       </span>
     );
   }
   return (
     <>
-      <div class={`chart k-${tone}`}>
+      <div class={`chart pk-${tone}`}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <line
             x1="0"
@@ -124,7 +124,7 @@ export function Display(props: ProjectProps): VNode {
   const lanes = lanesOf(m);
   let firstShown = true;
   const stack = lanes.map((lane) => {
-    let cls = `c-${lane.tone}`;
+    let cls = `pl-${lane.tone}`;
     if (lane.count > 0) {
       if (!firstShown) {
         cls = `${cls} gap`;
@@ -151,7 +151,7 @@ export function Display(props: ProjectProps): VNode {
       {ratio ? <h4>Projection</h4> : null}
       {ratio ? <TilesPart tiles={tilesOf(m, thresholds)} /> : null}
       <h4>Work against time</h4>
-      <div class={`meter k-${tone}`}>
+      <div class={`meter pk-${tone}`}>
         {barsOf(m).map((bar) => {
           let barClass = "bar";
           if (bar.label === "Time") {
@@ -173,13 +173,13 @@ export function Display(props: ProjectProps): VNode {
         {lanes.map((lane) => (
           <li key={lane.key}>
             <div class="lt">
-              <i class={`c-${lane.tone}`} />
+              <i class={`pl-${lane.tone}`} />
               {lane.name}
               <b>{String(lane.count)}</b>
               <span>{lane.share}</span>
             </div>
             <div class="lbar">
-              <i class={`c-${lane.tone}`} style={`width: ${String(lane.fill)}%`} />
+              <i class={`pl-${lane.tone}`} style={`width: ${String(lane.fill)}%`} />
             </div>
           </li>
         ))}
