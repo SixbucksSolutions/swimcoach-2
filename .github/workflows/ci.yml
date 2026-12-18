@@ -60,10 +60,11 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             acceptance/package-lock.json
-      - name: The suites' packages
-        run: |
-          npm ci --prefix acceptance
-          npm ci
+      # One command a step: pwsh, the default shell here, fails a step only on its last line's exit code.
+      - name: The suites' own packages
+        run: npm ci --prefix acceptance
+      - name: The repository's own packages
+        run: npm ci
       - name: Whether the command suite is claimed
         id: claims
         shell: bash
