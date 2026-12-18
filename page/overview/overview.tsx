@@ -97,6 +97,8 @@ interface Controller {
   played: OverviewFrame | null;
   /** The words GO CODE REVIEW last showed, which its copy keeps while it sinks (UX-180). */
   line: string;
+  /** Whether each copy's slots were half ones as it left, by key: it keeps their look while it leaves. */
+  halves: Map<string, boolean>;
   area(model: OverviewModel): number;
 }
 
@@ -120,7 +122,7 @@ function controllerFor(page: PageApi, motion: OverviewMotion): Controller {
     return height - padding - (model.done.count > 0 ? DONE_ROOM : 0);
   }
 
-  const controller: Controller = { drawn: null, played: null, line: "", area };
+  const controller: Controller = { drawn: null, played: null, line: "", halves: new Map(), area };
 
   function child(key: string, ghost: boolean): HTMLElement | null {
     const drawn = controller.drawn;
@@ -224,22 +226,29 @@ function controllerFor(page: PageApi, motion: OverviewMotion): Controller {
   return controller;
 }
 
+/** A length in px, to a millionth: a length WebKit lays out, a multiple of 1/64 px, stays whole. */
 function px(value: number): string {
-  return `${String(Math.round(value * 1000) / 1000)}px`;
+  return `${String(Math.round(value * 1_000_000) / 1_000_000)}px`;
 }
 
 interface SlotProps {
   readonly item: SlotItem;
   readonly now: number;
   readonly ghost: Ghost | null;
+  /** For a copy: whether the slots it left were half ones. */
+  readonly half: boolean;
   readonly go: (key: DisplayKey) => void;
 }
 
 /** One Card, GO TO KEYBOARD included, or a copy of one that leaves, drawn whole as the item it was. */
 function Slot(props: SlotProps): JSX.Element {
-  const { item, now, ghost, go } = props;
-  const style = ghost === null ? undefined : `position: absolute; left: 0; right: 0; top: ${px(ghost.top)}; height: ${px(ghost.height)}`;
-  const extra = ghost === null ? "" : " ghost";
+  const { item, now, ghost, half, go } = props;
+  // A copy keeps the slots it left: their height, and whether they were half ones, whatever the slots are now.
+  const style =
+    ghost === null
+      ? undefined
+      : `position: absolute; left: 0; right: 0; top: ${px(ghost.top)}; height: ${px(ghost.height)}; --slot: ${px(ghost.height)}`;
+  const extra = ghost === null ? "" : half ? " ghost half" : " ghost";
   if (item.kind === "keyboard") {
     const first = item.first;
     return (
@@ -305,6 +314,11 @@ export const Overview: ComponentType<OverviewProps> = (props: OverviewProps) => 
   const geometry = slotGeometry(model, controller.area(model), page.device);
   const frame: OverviewFrame = { model, geometry };
   const ghosts = motion.leaving(controller.played, frame);
+  const halves = new Map<string, boolean>();
+  for (const ghost of ghosts) {
+    halves.set(ghost.key, controller.halves.get(ghost.key) ?? controller.played?.geometry.half ?? geometry.half);
+  }
+  controller.halves = halves;
   const slots = withGhosts(model.items, ghosts, controller.played);
   const keys = slots.map((slot) => (slot.ghost === null ? slot.item.key : slot.ghost.key));
   controller.drawn = {
@@ -327,7 +341,14 @@ export const Overview: ComponentType<OverviewProps> = (props: OverviewProps) => 
       {slots.length > 0 && (
         <div class={geometry.half ? "cards half" : "cards"} style={geometryStyle(geometry)}>
           {slots.map((slot, index) => (
-            <Slot key={keys[index]} item={slot.item} now={now} ghost={slot.ghost} go={go} />
+            <Slot
+              key={keys[index]}
+              item={slot.item}
+              now={now}
+              ghost={slot.ghost}
+              half={slot.ghost !== null && halves.get(slot.ghost.key) === true}
+              go={go}
+            />
           ))}
         </div>
       )}

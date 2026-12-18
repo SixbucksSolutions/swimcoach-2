@@ -48,9 +48,12 @@ export interface Move {
   readonly timing: Timing;
 }
 
-/** A length in px as CSS writes it, to a thousandth, never "-0px". */
+/**
+ * A length in px as CSS writes it, never "-0px": to a millionth, which keeps a length WebKit lays out (a multiple of
+ * 1/64 px) whole, as 1.0 writes it, and drops what floating point adds.
+ */
 export function px(value: number): string {
-  const rounded = Math.round(value * 1000) / 1000;
+  const rounded = Math.round(value * 1_000_000) / 1_000_000;
   return `${String(rounded === 0 ? 0 : rounded)}px`;
 }
 

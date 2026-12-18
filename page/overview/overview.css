@@ -29,6 +29,8 @@
   overflow: hidden;
   border-radius: 18px;
   cursor: pointer;
+  /* The RTR is sized from the Card's own height, so that it follows the Card as it glides (UX-181, UX-235). */
+  container-type: size;
 }
 
 /* The Card's looks (brand.md section 5, "Tinted shades"). */
@@ -60,7 +62,9 @@
   margin-top: 3.4px;
 }
 
-.ov .cards.half .pc .nm {
+/* A copy that leaves keeps the look of the slots it left, whatever the slots are now (UX-177, UX-179, UX-250). */
+.ov .cards.half > .pc:not(.ghost) .nm,
+.ov .cards > .pc.ghost.half .nm {
   margin-top: 4.1px;
 }
 
@@ -74,7 +78,8 @@
   text-overflow: ellipsis;
 }
 
-.ov .cards.half .nm > b {
+.ov .cards.half > .pc:not(.ghost) .nm > b,
+.ov .cards > .pc.ghost.half .nm > b {
   font-size: 20px;
 }
 
@@ -97,7 +102,8 @@
   line-clamp: 2;
 }
 
-.ov .cards.half .nm > span {
+.ov .cards.half > .pc:not(.ghost) .nm > span,
+.ov .cards > .pc.ghost.half .nm > span {
   -webkit-line-clamp: 1;
   line-clamp: 1;
 }
@@ -108,7 +114,8 @@
 
 /* ---- The RTR and its clock hand (UX-057 to UX-067, UX-145, UX-146) ----
    The RTR is the largest size, between 18 and 52 px, that keeps a vertical hand 16 px from the Card's edge: the hand
-   reaches 1.3 em from the RTR's center, which is the Card's. The hand is a 0.75 em square whose center is 0.925 em
+   reaches 1.3 em from the RTR's center, which is the Card's. The Card's height is its own, read through its container
+   (cqh, of its content box, 24 px less than the Card): half of it less 16 px is 50cqh less 4 px. The hand is a 0.75 em square whose center is 0.925 em
    from the last digit's center, so a 3 o'clock hand's inked tip (21 of its 24 units) is 1.20625 em right of it. The
    block's right padding puts that tip on the Card's 18 px padding edge: 1.20625 em less half the last digit. */
 
@@ -117,7 +124,7 @@
   flex: none;
   align-self: center;
   padding-right: calc(1.20625em - var(--digit-half));
-  font-size: clamp(18px, calc((var(--slot) / 2 - 16px) / 1.3), 52px);
+  font-size: clamp(18px, calc((50cqh - 4px) / 1.3), 52px);
   font-weight: 900;
   line-height: 1;
   letter-spacing: -0.01em;

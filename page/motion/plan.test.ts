@@ -185,7 +185,7 @@ describe("a poll's motion (UX-181)", () => {
     const two = [card("a"), card("b")];
     const rise = planDraw(input(frame(two, 120), frame(two, 110, 1), { barArrives: 38.1875 }));
     const up = only(rise, "donebar", "bar");
-    assert.equal(from(up), "translateY(76.188px)");
+    assert.equal(from(up), "translateY(76.1875px)");
     assert.equal(up.timing.easing, "ease-out");
     assert.equal(up.timing.delay, PHASE_MS, "After the cards' glide to their smaller slots.");
     const sink = planDraw(
@@ -194,7 +194,7 @@ describe("a poll's motion (UX-181)", () => {
       }),
     );
     const down = only(sink, "donebar", "barGhost");
-    assert.equal(down.keyframes[1]?.transform, "translateY(76.188px)");
+    assert.equal(down.keyframes[1]?.transform, "translateY(76.1875px)");
     assert.equal(down.timing.easing, "ease-in");
   });
 
@@ -271,8 +271,9 @@ describe("the card area's glide around the warning line (UX-235)", () => {
     assert.equal(glide.warn, null);
   });
 
-  it("writes lengths to a thousandth, never as -0", () => {
-    assert.equal(px(-0.0001), "0px");
-    assert.equal(px(12.34567), "12.346px");
+  it("writes lengths to a millionth, whole for a 64th of a px, never as -0", () => {
+    assert.equal(px(-0.0000001), "0px");
+    assert.equal(px(118.828125), "118.828125px");
+    assert.equal(px(0.1 + 0.2), "0.3px");
   });
 });
