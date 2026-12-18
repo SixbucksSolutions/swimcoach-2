@@ -2,9 +2,9 @@
 //
 // A body is read whole or not at all: one milestone the page cannot read fails the whole poll, so that no project
 // vanishes while the box says LIVE. Every field the page draws from is checked for its kind and, where it is one of
-// a list, for its value. A field the page does not know is passed over.
+// a list, for its value, against the list shared/contract.ts exports. A field the page does not know is passed over.
 import type { Metrics, Milestone, StateBody, Thresholds, Trend } from "../../shared/contract.ts";
-import { LANE_KEYS } from "../../shared/contract.ts";
+import { AGENTS, CALLS, COLORS, FEEDS, LANE_KEYS, MODES, REASONS, TREND_BINS } from "../../shared/contract.ts";
 
 /** What the frame does with the answer to one poll. */
 export type AnswerKind =
@@ -52,24 +52,6 @@ export function answerKind(head: AnswerHead): AnswerKind {
 
 type Json = { readonly [key: string]: unknown };
 
-const FEEDS = ["live", "stale", "idle", "no_data"];
-const AGENTS = ["codex", "claude"];
-const MODES = ["ratio", "count_and_time"];
-const COLORS = ["done", "red", "gray", "yellow", "green"];
-const REASONS = [
-  "done",
-  "needs_terry",
-  "silent",
-  "running_late",
-  "over_budget",
-  "stalled",
-  "toss_up",
-  "too_early",
-  "on_time",
-  "under_budget",
-];
-const BINS = ["sharp_up", "up", "flat", "down", "sharp_down"];
-const CALLS = ["on_time", "toss_up", "running_late"];
 
 /** How a field is read: a number, a number or null, or by a check of its own. */
 type Kind<V> = [V] extends [number] ? "number" : [V] extends [number | null] ? "nullable" : "own";
@@ -186,7 +168,7 @@ function readMetrics(metrics: unknown): boolean {
     typeof metrics.too_early === "boolean" &&
     METRIC_NULLABLE.every((key) => isNullableNumber(metrics[key])) &&
     readTrend(metrics.trend) &&
-    nullableOneOf(metrics.trend_bin, BINS) &&
+    nullableOneOf(metrics.trend_bin, TREND_BINS) &&
     nullableOneOf(metrics.call, CALLS)
   );
 }

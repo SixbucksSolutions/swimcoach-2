@@ -100,7 +100,9 @@ export const STATE_PATH = "/api/2026-12-15/state";
 /** The one value of the Worker's SWIMCOACH_TEST_CLOCK that turns the test clock on, compared exactly (api.md 9). */
 export const TEST_CLOCK_ON = "on";
 
-export type Agent = "codex" | "claude";
+/** Each list of values the wire format allows, as a value, with its type derived from it (contract/schemas/). */
+export const AGENTS = ["codex", "claude"] as const;
+export type Agent = (typeof AGENTS)[number];
 export const LANE_KEYS = ["ready_for_work", "in_progress", "needs_terry", "ready_for_review", "completed"] as const;
 export type LaneKey = (typeof LANE_KEYS)[number];
 export type Lanes = { readonly [K in LaneKey]: number };
@@ -174,22 +176,30 @@ export interface Thresholds {
   readonly min_stories_for_rtr: number;
 }
 
-export type Feed = "live" | "stale" | "idle" | "no_data";
-export type Mode = "ratio" | "count_and_time";
-export type Color = "done" | "red" | "gray" | "yellow" | "green";
-export type Reason =
-  | "done"
-  | "needs_terry"
-  | "silent"
-  | "running_late"
-  | "over_budget"
-  | "stalled"
-  | "toss_up"
-  | "too_early"
-  | "on_time"
-  | "under_budget";
-export type TrendBin = "sharp_up" | "up" | "flat" | "down" | "sharp_down";
-export type Call = "on_time" | "toss_up" | "running_late";
+export const FEEDS = ["live", "stale", "idle", "no_data"] as const;
+export type Feed = (typeof FEEDS)[number];
+export const MODES = ["ratio", "count_and_time"] as const;
+export type Mode = (typeof MODES)[number];
+export const COLORS = ["done", "red", "gray", "yellow", "green"] as const;
+export type Color = (typeof COLORS)[number];
+export const REASONS = [
+  "done",
+  "needs_terry",
+  "silent",
+  "running_late",
+  "over_budget",
+  "stalled",
+  "toss_up",
+  "too_early",
+  "on_time",
+  "under_budget",
+] as const;
+export type Reason = (typeof REASONS)[number];
+/** In order, from the sharpest rise to the sharpest fall. */
+export const TREND_BINS = ["sharp_up", "up", "flat", "down", "sharp_down"] as const;
+export type TrendBin = (typeof TREND_BINS)[number];
+export const CALLS = ["on_time", "toss_up", "running_late"] as const;
+export type Call = (typeof CALLS)[number];
 
 export interface Trend {
   readonly delta: number;
