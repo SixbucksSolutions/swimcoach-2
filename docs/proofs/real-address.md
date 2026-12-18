@@ -1,0 +1,306 @@
+# 2.0 at a real address
+
+RFC 2119 keywords; the capitals are load-bearing.
+
+> **Written 2026-12-18 by the T04-S04 dev lead (localswim #0137), for swimcoach's keeper on Terry's laptop.** It puts 2.0
+> on the test Worker `swimcoach-test`, behind the real Cloudflare Access, and runs the API suite's 41 clock-free cases
+> there (2.0's plan, turn 4). The keeper runs it in cmd on Windows. The architect relays it and the results.
+> Production MUST NOT be touched. The steps follow what turn 1's [swap proof](swap.md) found on the same Worker.
+
+## The answer
+
+**Not run yet.** [The keeper's run](#the-keepers-run) is filled in from the keeper's output once it has run.
+
+## What it proves
+
+- **2.0's Worker deploys over `swimcoach-test` and answers at its address**, with the `Board` class declared exactly
+  as the live 1.0 declares it.
+- **The real Access lets the service token through, and 2.0's own check of Access's assertion accepts it**, with the
+  team domain and the AUD tag of `wrangler.jsonc`'s `env.test`. The local service can only stand in for both
+  (`tools/local-service/README.md`).
+- **All 41 clock-free cases of the API suite pass at that address**, API-080 included.
+
+It does not prove the timed cases, the page or the command at a real address. Turn 5 (#0139) puts the finished page
+on `swimcoach-test` and runs the browser suite there.
+
+## Why the test clock is off for this run
+
+**One of the 41, API-080, passes only where the test clock is off.** It sends `Swimcoach-Test-Now` and expects
+`400 test_clock_disabled`, as production MUST answer (`contract/api.md` section 9). `wrangler.jsonc`'s `env.test`
+turns the test clock on, so deployed as the file stands, `swimcoach-test` would show 40 of 41. The local service
+shows it: on 2026-12-18 at 9:20am EST, the clock-free tier passed 41 of 41 with the test clock off, and 40 of 41 with
+`--test-clock`, API-080 the one failure.
+
+**So the deploy adds `--var SWIMCOACH_TEST_CLOCK:off`.** It changes no file and deploys the same build. 2.0 turns the
+test clock on only for the exact value `on`, and every other value means production's behavior (`api.md` 9), so
+`swimcoach-test` then answers as production does. The 41 cases are the ones that MAY run against production, so they
+run here as they would there. Step 5 checks that the switch is off before the suite runs. Turn 5 deploys from the file
+as it stands, which turns the test clock back on.
+
+## The rules of this run
+
+- **Production MUST NOT be touched.** Every `wrangler` command here names `swimcoach-test`, by `--env test` or by
+  `--name swimcoach-test`. `wrangler deploy` without `--env test` deploys production: it MUST NOT be run.
+- **Wrangler MUST be the one 2.0 pins, 4.176.0, from the clone's own `node_modules`.** It MUST have the keeper's
+  Cloudflare credentials, given however the keeper gives them to Wrangler. This document names none. If the
+  keeper's only way to give them is a wrapper that runs another Wrangler, or that runs in 1.0's checkout, stop before
+  step 1 and tell the architect: 1.0's configuration MUST NOT be what deploys.
+- **Nothing else SHOULD use `swimcoach-test` during the run.** The architect confirms that no suite is pointed at it
+  before the keeper starts.
+- **Once step 4 has deployed, the run ends with 2.0 passing or with 1.0 back.** If any step from 4 on fails, follow
+  [Putting 1.0 back](#putting-10-back) and nothing else.
+- **No secret, account ID, address or version ID goes into the report.** Step 5's probe and the suite read
+  `cli-test.json` themselves and never print it. Before sending output, remove the `workers.dev` address and every
+  version ID from it, and write `<removed>` where each was.
+- **Run it in one cmd window, top to bottom**, so the variables set in step 0 stay set. Where that cannot be, set them
+  again in each window. The commands are for typing into cmd, not for a batch file.
+- **Never improvise a command that is not in this document.** A check that does not show what it expects is a
+  result: write it down, then do what that step says.
+
+## 0. Get ready
+
+The architect gives the commit to check out: the merge commit of this document's pull request on `main`.
+
+```bat
+set "COMMIT=<the merge commit the architect gives>"
+set "CLONE=%TEMP%\swimcoach-2-0137"
+set "REC=%TEMP%\swimcoach-2-0137-records"
+set "CFG=%USERPROFILE%\.secrets\swimcoach\cli-test.json"
+set "WR=node_modules\.bin\wrangler"
+set "WRANGLER_HIDE_BANNER=true"
+git clone -c core.autocrlf=false https://github.com/SixbucksSolutions/swimcoach-2.git "%CLONE%"
+git -C "%CLONE%" checkout --detach %COMMIT%
+git -C "%CLONE%" rev-parse HEAD
+mkdir "%REC%"
+cd /d "%CLONE%"
+node --version
+```
+
+- `rev-parse` MUST print `%COMMIT%` in full, and `node --version` MUST print `v26.` and more. If not, stop and report it.
+- `core.autocrlf=false` keeps the files' LF line endings, so the page deployed is byte for byte the page CI built.
+- `cli-test.json` is the file the swap proof used: `swimcoach-test`'s address and Access's service token, in the
+  command's shape (`contract/cli.md` section 5).
+
+## 1. Install and build the page
+
+```bat
+npm ci
+npm ci --prefix acceptance
+npm run build
+%WR% --version
+```
+
+- Both installs MUST end without an error. `npm run build` MUST end with `Built the page in` and the clone's
+  `dist\page` folder.
+- `%WR% --version` MUST print `4.176.0`. If it prints another version, stop and report it.
+
+## 2. Record what `swimcoach-test` runs now
+
+Nothing in steps 0 to 3 changes anything.
+
+```bat
+%WR% deployments status --name swimcoach-test > "%REC%\2-status.txt" 2>&1
+type "%REC%\2-status.txt"
+```
+
+- **Exactly one version MUST be at 100%.** If two are, a gradual deployment is under way: stop and report it.
+- Set `BEFORE` to that version's ID, by hand from the output. It is the version step 4 replaces, and the one
+  [Putting 1.0 back](#putting-10-back) restores:
+
+```bat
+set "BEFORE=<the version ID at 100%>"
+%WR% versions view %BEFORE% --name swimcoach-test --json > "%REC%\2-live-version.json" 2> "%REC%\2-live-version.err"
+type "%REC%\2-live-version.json"
+type "%REC%\2-live-version.err"
+node -e "<the probe of step 5, as written there>"
+```
+
+Type the probe in full: it is the one-line `node -e` command in step 5. Expected here: `Host is swimcoach-test: true`,
+and a `State:` status other than `200`. The swap proof found `swimcoach-test` running 1.0's 2026-11-14 build, which
+serves `/api/2026-11-14` and not `/api/2026-12-15`, so `404` is expected. If the first line says `false`,
+`cli-test.json` names another Worker: stop and report it. A `302`, `401` or `403` means Access did not let the token
+through: stop and report it.
+
+## 3. Check `env.test` against the live version record
+
+**`wrangler.jsonc`'s `env.test` MUST be checked against `swimcoach-test`'s live version record before deploying**
+(`docs/design.md` section 4.2). Open the clone's `wrangler.jsonc` beside `2-live-version.json`, and check each row:
+
+| What | The live record MUST show | If it does not |
+| --- | --- | --- |
+| How `Board` is declared | `script_runtime.exports` exactly `{"Board":{"type":"durable-object","storage":"sqlite"}}`, as `env.test`'s `exports` says, and no `migration_tag` or `migrations` anywhere | Stop: a deploy could make a lifecycle change, and a rollback cannot cross one |
+| The `BOARD` binding | A Durable Object binding named `BOARD` of the class `Board` | Stop |
+| The `ASSETS` binding | An assets binding named `ASSETS` | Stop |
+| `ACCESS_TEAM_DOMAIN` | A text binding whose value is exactly `env.test`'s `ACCESS_TEAM_DOMAIN` | Stop: 2.0 would answer every request with `401` |
+| `ACCESS_AUD` | A text binding whose value is exactly `env.test`'s `ACCESS_AUD` | Stop, for the same reason |
+| `SWIMCOACH_TEST_CLOCK` | A text binding, `on` | Report it, and go on: this run deploys `off` anyway |
+| Anything else | No other binding, secret, route or cron trigger | Stop, and report the names only, never a value |
+| `compatibility_date` | Not later than `2026-12-16`, the file's. The swap proof read `2026-11-13`, and an earlier date is expected | Stop if it is later |
+
+The record's `main_module`, handlers and version metadata are expected to differ: they are 1.0's code, which 2.0
+replaces. **A `Stop` here changes nothing.** The architect corrects the file first (design 4.2).
+
+Then the dry run, which also checks the deploy has `Board`'s export:
+
+```bat
+%WR% deploy --config "%CLONE%\wrangler.jsonc" --env test --var SWIMCOACH_TEST_CLOCK:off --dry-run > "%REC%\3-dry-run.txt" 2>&1
+type "%REC%\3-dry-run.txt"
+findstr /c:"no live" "%REC%\3-dry-run.txt"
+```
+
+- The dry run MUST read the assets from the clone's `dist\page`, MUST list `env.BOARD (Board)` as a Durable Object,
+  `env.ASSETS`, `env.ACCESS_TEAM_DOMAIN`, `env.ACCESS_AUD` and `env.SWIMCOACH_TEST_CLOCK`, and MUST end with
+  `--dry-run: exiting now.`
+- **`findstr` MUST print nothing.** A `no live exports entry` warning means Wrangler does not see `Board`'s export,
+  and a deploy without it is reconciled "against an empty config" (the swap proof): stop and report it.
+
+## 4. Deploy 2.0 to `swimcoach-test`
+
+```bat
+%WR% deploy --config "%CLONE%\wrangler.jsonc" --env test --var SWIMCOACH_TEST_CLOCK:off --message "localswim 0137: 2.0 at a real address" --durable-objects-code-update-mode immediate > "%REC%\4-deploy.txt" 2>&1
+echo wrangler exit %ERRORLEVEL%
+type "%REC%\4-deploy.txt"
+%WR% deployments status --name swimcoach-test > "%REC%\4-status.txt" 2>&1
+type "%REC%\4-status.txt"
+```
+
+- Expected: `wrangler exit 0`, `Uploaded swimcoach-test` in the deploy's output, and in `4-status.txt` one version at
+  100% that is not `%BEFORE%`. **Any other name than `swimcoach-test` in the output is a failure**: go to
+  [Putting 1.0 back](#putting-10-back) at once, and report it as the first thing.
+- **`--durable-objects-code-update-mode immediate`** is there because Wrangler 4.176 otherwise defers a Durable
+  Object's new code by up to 300 seconds (the swap proof).
+- If the deploy fails and `4-status.txt` shows `%BEFORE%` alone at 100%, nothing changed: report the output and stop.
+  If any other version is at 100%, go to [Putting 1.0 back](#putting-10-back).
+
+Set `AFTER` to the new version's ID, and read its record:
+
+```bat
+set "AFTER=<the new version ID at 100%>"
+%WR% versions view %AFTER% --name swimcoach-test --json > "%REC%\4-new-version.json" 2> "%REC%\4-new-version.err"
+type "%REC%\4-new-version.json"
+```
+
+- Expected: `script_runtime.exports` unchanged from step 3, the same `BOARD`, `ASSETS`, `ACCESS_TEAM_DOMAIN` and
+  `ACCESS_AUD` bindings, `SWIMCOACH_TEST_CLOCK` `off`, and `compatibility_date` `2026-12-16`. Anything else is a
+  failure: go to [Putting 1.0 back](#putting-10-back).
+
+## 5. Check that 2.0 answers, with the test clock off
+
+The probe reads `cli-test.json` itself, refuses any host but `swimcoach-test`'s, and prints two statuses and nothing
+else: a `GET` of the state, and the same with the test clock header.
+
+```bat
+node -e "const c=JSON.parse(process.getBuiltinModule('fs').readFileSync(process.env.CFG,'utf8').replace(/^\uFEFF/,''));const base=c.url.replace(/\/+$/,'');const ok=new URL(base).hostname.startsWith('swimcoach-test.');console.log('Host is swimcoach-test: '+ok);if(!ok)process.exit(3);const h={'CF-Access-Client-Id':c.access_client_id,'CF-Access-Client-Secret':c.access_client_secret};const s=base+'/api/2026-12-15/state';Promise.all([fetch(s,{headers:h,redirect:'manual'}),fetch(s,{headers:{...h,'Swimcoach-Test-Now':'1794573043'},redirect:'manual'})]).then(([a,b])=>console.log('State: '+a.status+'; with the test clock header: '+b.status))"
+```
+
+- Expected:
+
+```text
+Host is swimcoach-test: true
+State: 200; with the test clock header: 400
+```
+
+- If the first status is still `404`, 1.0 is still answering: wait 30 seconds and run the probe again, up to 3 times.
+- `with the test clock header: 200` means the switch is on, and API-080 would fail: go to
+  [Putting 1.0 back](#putting-10-back).
+- A `302`, `401` or `403` means Access, or 2.0's check of its assertion, refused the token: keep the output, go to
+  [Putting 1.0 back](#putting-10-back), and report it.
+
+## 6. Run the API suite's clock-free tier
+
+```bat
+node acceptance\api\run.ts --config "%CFG%" --suite clock-free > "%REC%\6-api-clock-free.txt" 2>&1
+echo suite exit %ERRORLEVEL%
+type "%REC%\6-api-clock-free.txt"
+```
+
+**A pass is `suite exit 0`**, and the output is 41 lines that start with `✔` and a case ID from `API-001` to
+`API-080`, then these, where `<run>` is the run's own ID and the times are this run's:
+
+```text
+✔ swimcoach API acceptance (clock-free, run <run>) (<ms>ms)
+ℹ tests 41
+ℹ suites 1
+ℹ pass 41
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms <ms>
+```
+
+That is what the same tier printed on the local service from this checkout, on 2026-12-18 at 9:20am EST. A console
+MAY draw `✔` and `ℹ` as other characters; the counts and the exit status are what count.
+
+- **The tier writes only projects named `zz acceptance <run>`**, never sends `needs_me`, never makes a card red, and
+  ends by stopping every `zz acceptance` milestone still listed (`acceptance/README.md`). It needs no other cleanup.
+- **If any case fails, MUST NOT run it again to get a pass.** Keep `6-api-clock-free.txt`, go to
+  [Putting 1.0 back](#putting-10-back), and report it.
+
+## 7. Report
+
+Send the architect, as text, with every address and version ID removed:
+
+- `%COMMIT%`, Wrangler's version and Node's.
+- The whole of `2-live-version.json`, `2-live-version.err` and `4-new-version.json`, and the rows of step 3's table
+  as checked, each with what the record showed.
+- The probe's lines from step 2 and step 5.
+- The whole of `3-dry-run.txt`, `4-deploy.txt`, `2-status.txt`, `4-status.txt` and `6-api-clock-free.txt`, and the
+  `wrangler exit` and `suite exit` lines.
+- Any step that did not do what this document expects, and what was done about it, with
+  [Putting 1.0 back](#putting-10-back)'s output if it ran.
+
+Then remove the clone with `cd /d %TEMP%` and `rd /s /q "%CLONE%"`. Keep `%REC%` until the architect has the results.
+
+## What is left on `swimcoach-test` afterwards
+
+**After a pass, 2.0 stays on `swimcoach-test`, with its test clock off.** The plan's turn 5 (#0139) deploys the
+finished page there from `wrangler.jsonc` as it stands, over this one, which turns the test clock back on. Until then:
+
+- `swimcoach-test` answers with 2.0, at `/api/2026-12-15`, as production would. A suite's `full` tier MUST NOT be
+  pointed at it before turn 5: it fails on `400 test_clock_disabled`, as designed.
+- 2.0's own board object, `swimcoach-2.0-board`, holds nothing: the tier stopped what it wrote.
+- **1.0's board object is untouched**, and so is the swap proof's object. 2.0 never opens either (design 2.6).
+- `%BEFORE%`, 1.0's version, stays in the Worker's versions, and [Putting 1.0 back](#putting-10-back) restores it at
+  any time. The keeper keeps its ID in its records.
+
+**After a failure, 1.0 is back at `%BEFORE%`**, and `swimcoach-test` is as it was before step 4, except for 2.0's
+board object, which holds at most what the suite wrote before it stopped.
+
+## Putting 1.0 back
+
+**Only `swimcoach-test` is involved, so nothing here is urgent enough to improvise.** Take these in order, and stop at
+the first after which `deployments status` shows `%BEFORE%` alone at 100%:
+
+1. Roll back to the version step 2 recorded. **`%BEFORE%` MUST be set**: a rollback with no version rolls back one
+   version, which is not necessarily 1.0's. If `echo` prints `Before: %BEFORE%`, it is not set: set it again from
+   `2-status.txt` before going on.
+
+```bat
+echo Before: %BEFORE%
+%WR% rollback %BEFORE% --name swimcoach-test --message "localswim 0137: back to 1.0" --yes --durable-objects-code-update-mode immediate > "%REC%\8-rollback.txt" 2>&1
+echo wrangler exit %ERRORLEVEL%
+type "%REC%\8-rollback.txt"
+%WR% deployments status --name swimcoach-test > "%REC%\8-status.txt" 2>&1
+type "%REC%\8-status.txt"
+```
+
+2. If that fails, run the rollback above once more.
+3. If it fails again, deploy the version directly:
+
+```bat
+%WR% versions deploy %BEFORE%@100 --name swimcoach-test --message "localswim 0137: back to 1.0" --yes > "%REC%\8-versions-deploy.txt" 2>&1
+type "%REC%\8-versions-deploy.txt"
+%WR% deployments status --name swimcoach-test
+```
+
+4. If Cloudflare refuses that too, stop. Change nothing more, and send the architect every output at once.
+   **MUST NOT deploy anything from 1.0's checkout to fix it:** on `swimcoach-test` that would be a one-way upgrade
+   (the swap proof's runbook). Production is not involved, so `swimcoach-test` can wait for Terry.
+
+Then run step 2's probe once more. Expected: `State:` the same status as in step 2. The swap proof showed a rollback
+across another Worker's deploy is allowed, and that 1.0's board comes back as it was.
+
+## The keeper's run
+
+**Not run yet.** The keeper's output goes here, with every address and identifier removed, in this pull request.
