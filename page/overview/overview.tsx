@@ -28,6 +28,11 @@ const TITLE_MIN = 14;
 const TITLE_STEP = 0.1;
 /** The most steps a name is shrunk by after its first guess, should the guess leave it a hair too wide. */
 const TITLE_TRIES = 20;
+/** The RTR's least and greatest size, in px, as overview.css's `.rt` rule writes them. */
+const FIGURE_MIN = 18;
+const FIGURE_MAX = 52;
+/** An RTR size that differs by less than this, in px, is its size at rest. */
+const SAME_FIGURE_PX = 0.01;
 /** A slot height that differs by less than this is the same slot. */
 const SAME_SLOT_PX = 0.01;
 const GTK = "GO TO KEYBOARD";
@@ -62,9 +67,40 @@ function setTitleSize(title: HTMLElement, size: number | null): void {
   }
 }
 
+/**
+ * The RTR's size at rest in a slot, as overview.css's `.rt` rule works it out from the Card's own height: half of it
+ * less 16 px, over 1.3, between 18 and 52 px. WebKit lays the height out in 64ths of a px.
+ */
+function figureAtRest(slot: number): number {
+  const height = Math.floor(slot * 64) / 64;
+  return Math.min(FIGURE_MAX, Math.max(FIGURE_MIN, (height / 2 - 16) / 1.3));
+}
+
+/**
+ * How much wider a Title line is at rest than now, in px. The RTR follows its Card's height as the Card glides, so a
+ * Title fitted mid-glide is fitted for the room it has at rest: the RTR's box is all in em, so it scales with its size.
+ */
+function roomToCome(title: HTMLElement, slot: number): number {
+  const figure = title.closest(".pc")?.querySelector<HTMLElement>(".rt") ?? null;
+  if (figure === null) {
+    return 0;
+  }
+  const now = Number.parseFloat(getComputedStyle(figure).fontSize);
+  const rest = figureAtRest(slot);
+  if (!(now > 0) || Math.abs(now - rest) < SAME_FIGURE_PX) {
+    return 0;
+  }
+  const width = figure.getBoundingClientRect().width;
+  return width - (width * rest) / now;
+}
+
 /** UX-068: a name too long for its column shrinks, down to 14 px, then ends in the ellipsis. */
-function fitTitle(title: HTMLElement, base: number): void {
-  const room = title.clientWidth;
+function fitTitle(title: HTMLElement, base: number, slot: number): void {
+  const extra = roomToCome(title, slot);
+  // At rest, the room is the Title line's own; mid-glide, the room it will have once the Card is at rest.
+  const roomOf = (): number =>
+    extra === 0 ? title.clientWidth : Math.round(title.getBoundingClientRect().width + extra);
+  const room = roomOf();
   if (room <= 0) {
     return;
   }
@@ -83,7 +119,7 @@ function fitTitle(title: HTMLElement, base: number): void {
   let size = Math.max(TITLE_MIN, Math.floor(((base * room) / atBase) / TITLE_STEP) * TITLE_STEP);
   size = Math.round(size / TITLE_STEP) * TITLE_STEP;
   setTitleSize(title, size);
-  for (let step = 0; step < TITLE_TRIES && size > TITLE_MIN && title.scrollWidth > title.clientWidth; step += 1) {
+  for (let step = 0; step < TITLE_TRIES && size > TITLE_MIN && title.scrollWidth > roomOf(); step += 1) {
     size = Math.max(TITLE_MIN, Math.round((size - TITLE_STEP) / TITLE_STEP) * TITLE_STEP);
     setTitleSize(title, size);
   }
@@ -176,7 +212,7 @@ function controllerFor(page: PageApi, motion: OverviewMotion): Controller {
     }
     const base = drawn.frame.geometry.half ? TITLE_HALF : TITLE_FULL;
     for (const title of section.querySelectorAll<HTMLElement>(".cards > .pc:not(.ghost) .nm > b")) {
-      fitTitle(title, base);
+      fitTitle(title, base, drawn.frame.geometry.slot);
     }
   }
 
