@@ -6,10 +6,9 @@
 // of a red display, which shows the call the milestone would have without its ask, where the server gives only
 // `needs_terry` (UX-249).
 import type { Color, LaneKey, Milestone, Reason, Thresholds, TrendBin } from "../../shared/contract.ts";
-import { binWords, fmtCap, fmtDuration, fmtHours, fmtMinutes, fmtTime } from "../kit/words.ts";
+import { binWords, fmtCap, fmtDuration, fmtHours, fmtMinutes, fmtTime, reasonWords } from "../kit/words.ts";
 
 const PERCENT = 100;
-const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 /** U+2212, the minus sign of a falling RTR trend (UX-258). */
 const MINUS = String.fromCharCode(0x2212);
@@ -43,6 +42,11 @@ export type CallReason = Exclude<Reason, "needs_terry">;
  * The reason a red display's hero gives: the first row after `needs_terry` in api.md 6.6's table that the milestone
  * matches. The server gives only `needs_terry` for a red milestone, and the table says the hero shows this call
  * (UX-249), so this is the one place the page reads the table's rows. Every other display gives the server's reason.
+ *
+ * This walks the rows that `verdict` in `server/metrics/state.ts` walks, a second copy of one rule (2.0's code review,
+ * fable 10). The copy is forced by the wire format and stays: the state body carries one reason per milestone, and for
+ * a red one that is `needs_terry`, so the page has no other way to the call. A change to the table's order MUST be
+ * made in both.
  */
 function redCall(m: Milestone): CallReason {
   const ratio = m.mode === "ratio";
@@ -78,32 +82,6 @@ export function callReason(m: Milestone): CallReason {
   return m.reason;
 }
 
-/** The words for each reason (api.md 6.6; UX-273 for the budgets). */
-export function reasonWords(reason: CallReason, m: Milestone, now: number): string {
-  switch (reason) {
-    case "done":
-      return "Done";
-    case "silent":
-      return `Agent silent for ${silentFor(m, now)}`;
-    case "running_late":
-      return "Running late";
-    case "over_budget":
-      return "Over budget";
-    case "stalled":
-      return `No move in ${fmtDuration(m.active_minutes_since_move * SECONDS_PER_MINUTE)} of work`;
-    case "toss_up":
-      return "Toss-up";
-    case "too_early":
-      return "Too early to call";
-    case "on_time":
-      return "On time";
-    case "under_budget":
-      return "Under budget";
-    default:
-      return reason satisfies never;
-  }
-}
-
 /** The call in the hero: the words of the server's reason, or of a red display's call (UX-249). */
 export function heroCall(m: Milestone, now: number): string {
   return reasonWords(callReason(m), m, now);
@@ -118,7 +96,7 @@ export interface BigRtr {
 export interface Hero {
   /** Null when the hero has no large RTR: a small block, or no RTR to show (UX-140, UX-231, UX-276). */
   readonly big: BigRtr | null;
-  /** The clock hand, or null when none is drawn: no trend, or a call of silent or done (UX-276, UX-092). */
+  /** The clock hand, or null for none: no trend, or the server's reason is silent or done (UX-276, UX-092). */
   readonly bin: TrendBin | null;
   /** The words over the call: "RTR · sharp up", "RTR", or null when there is no large RTR (UX-259). */
   readonly label: string | null;
@@ -135,7 +113,9 @@ export function heroOf(m: Milestone, now: number): Hero {
   const text = rtr.toFixed(2);
   const big = { head: text.slice(0, -1), last: text.slice(-1) };
   const bin = m.metrics.trend_bin;
-  if (bin === null || reason === "silent" || reason === "done") {
+  // The hand follows the server's own reason, not the hero's call: a red, silent milestone's call is silent, and its
+  // hero still draws the hand, as 1.0's does (docs/proofs/look.md, "Found on the way").
+  if (bin === null || m.reason === "silent" || m.reason === "done") {
     return { big, bin: null, label: "RTR", call };
   }
   return { big, bin, label: `RTR · ${binWords(bin).toLowerCase()}`, call };

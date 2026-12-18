@@ -8,15 +8,19 @@ RFC 2119 keywords; the capitals are load-bearing.
 > request; the rest are explained below, with their size, for turn 6's fix cards. **The clock hand's shape and place,
 > and the bell's clapper and slash, are left for a fresh session** ([Why the hand and the bell are not fixed
 > here](#why-the-hand-and-the-bell-are-not-fixed-here)).
+>
+> **Updated 2026-12-18 by the T06-S05 dev lead (localswim #0149), for the clock hand only:** the hand now matches 1.0's
+> pixel for pixel in all 31 renders that show one, drawn by a session that has not seen 1.0's markup ([The
+> clock hand](#the-clock-hand)).
 
 ## The answer
 
-**53,963 pixels differ across the 58 renders, from 1,598,215 before, and every one is in a difference this document
-names for turn 6:**
+**4,005 pixels differ across the 58 renders since #0149 drew the clock hand, 53,963 after #0139, and 1,598,215
+before #0139. Every one is in a difference this document names for turn 6:**
 
 | Difference | Pixels | Renders |
 | --- | ---: | ---: |
-| The clock hand's shape and place | 49,958 | 31 |
+| The clock hand's shape and place | 0, fixed by #0149 (49,958 before it) | 31 |
 | The bell's clapper and slash | 2,356 | 58 |
 | Before the first good poll, a dot 1.0 does not draw | 875 | 2 |
 | A silent agent's age after five minutes OFFLINE | 774 | 1 |
@@ -60,10 +64,10 @@ lead who read them MUST NOT draw these two shapes. A fresh session draws them fr
 
 | Difference | Settled | How |
 | --- | --- | --- |
-| The clock hand's stroke and shape | The stroke is fixed. The shape and place are for turn 6 | [The clock hand](#the-clock-hand), [What still differs](#what-still-differs) |
+| The clock hand's stroke and shape | The stroke is fixed by #0139, the shape and place by #0149 | [The clock hand](#the-clock-hand) |
 | Body `tabular-nums` | Fixed, and `page/departed/departed.css` drops its override | [Figures](#figures) |
 | The iPad's 1.00 label, and the "All" in the back link | Fixed | [The chart's labels](#the-charts-labels), [The back link](#the-back-link) |
-| The trend arrow's shape, and the "1.25" label | The label is fixed. The arrow is the clock hand, for turn 6 | [The chart's labels](#the-charts-labels), [What still differs](#what-still-differs) |
+| The trend arrow's shape, and the "1.25" label | The label is fixed. The arrow is the clock hand, fixed by #0149 | [The chart's labels](#the-charts-labels), [The clock hand](#the-clock-hand) |
 | The `.rt` line-height | Fixed | [The RTR](#the-rtr) |
 | The slot's 112.45 px against 112.5 | Fixed, with a fix to the glide it exposed | [The slots](#the-slots) |
 
@@ -77,8 +81,27 @@ lead who read them MUST NOT draw these two shapes. A fresh session draws them fr
   2.4. Round caps and joins, as 2.0's were. `svg.hand` in `page/frame/frame.css`.
 - **The Card does not clip:** a Card no longer has `overflow: hidden` (*measured*: 1.0's Card is `overflow:
   visible`).
-- **Nothing else of the hand changed.** Its shape, its square and its place are main's, and are listed under
-  [What still differs](#what-still-differs).
+- **Nothing else of the hand changed in #0139.** Its shape, its square and its place stayed main's until #0149, below.
+
+**#0149 drew the hand's shape and place**, a session that has not seen 1.0's markup. *Measured on 1.0:* boxes,
+computed styles and pixels only, of 1.0's running page, started with its `tools/local-service` and driven by 2.0's
+reference harness, and of 1.0's renders in `design/v1-reference/`. The hand was found by its computed `stroke-width`,
+4px, never by a tag, a class or a selector, and no markup or path data was read.
+
+- **Its square and place:** the `svg` is a 0.8 em square (41.59375 px at a 52 px RTR, 51.1875 px at the hero's 64 px),
+  at `left: 50%` and `top: 50%` of the last digit, with a transform of `translate(-50%, -50%)`, then the turn, then
+  0.9 em out the way it points. For example, 1.0's computed transform of a straight-down hand at 64 px is
+  `matrix(0, 1, -1, 0, -25.59375, 32.006248)`: -25.59375 is half the square, and 32.006248 is 0.9 em less half the
+  square. 2.0's computed `transform`, `transform-origin`, `left`, `top`, `width` and `height` now equal 1.0's on every
+  hand of `overview-half-slots`, on both devices. `svg.hand` in `page/frame/frame.css` sets the square and the
+  transform. The overview's and the hero's rules only put it at the last digit's center.
+- **Its shape:** drawn flat, pointing at 3 o'clock, and turned by the transform. The box of 1.0's stroked shape is 15
+  by 12 units, from 4 to 19 along the hand and 6 to 18 across it. The ink of 1.0's `iphone-16-pro/project-red.png`,
+  read column by column at 6.4 device px a unit, has each arm's cap centered at 13 units along and 6 or 18 across,
+  with edges at 45 degrees to the tip. So a shaft from 4 to 19 on the middle line, and two arms from (13, 6) and
+  (13, 18) to (19, 12), in `page/kit/hand.tsx`.
+- **The result:** the 31 renders with a hand differed from 1.0's by 49,958 pixels, and now by none. Each of those
+  renders' remaining pixels is the bell's, or on the iPad's `overview-offline` the bell's and the silent age's.
 
 ### The RTR
 
@@ -153,7 +176,6 @@ The last three change no render; they are what the page does under a finger, and
 
 | Render | Pixels | Cause | For turn 6 |
 | --- | ---: | --- | --- |
-| 31 renders with a clock hand: every Card or hero that shows one | 49,958 | The hand's shape and place are 2.0's own. Measured on 1.0, with no path data: the hand is drawn in a 24-unit square with a 4px stroke and round caps and joins (computed style of its `<path>`); the square is 0.8 em, 41.6 px at a 52 px RTR (its box); and its center is 0.9 em from the last digit's center, the way it points. A straight-down hand at 52 px computes `transform: matrix(0, 1, -1, 0, -20.796875, 26.003124)`: a quarter turn, with the square's corner 0.4 em left of the digit's center and 0.5 em below it. 2.0's square is 0.75 em, its center 0.925 em out | Draw the hand from these measurements and the screenshots. Small: `page/kit/hand.tsx` and the three style sheets' hand rules |
 | All 58 renders: the bell, top right | 2,356 | The clapper's outline differs by about one device pixel all round, and 2.0's slash reaches about 1 CSS px further at each end than 1.0's (screenshots, `overview-bell-on` and `overview-bell-off` at 8x). The disc and the bell's body match | Draw the clapper and the slash from the screenshots. Small: `page/alerts/alerts.tsx` |
 | `iphone-16-pro/overview-waiting` | 556 | Before the first good poll, 2.0 draws the overview's display and its dot. 1.0 draws no display and no dot: its `#dots` is empty, 8 px tall (*measured*: boxes) | Behavior of the frame and the dots: draw no display before the first good poll. Small: one condition |
 | `ipad-air-11/overview-waiting` | 319 | The same | The same |

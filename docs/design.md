@@ -935,7 +935,7 @@ export const BREATH_CLASS = "breath";
 
 ```ts
 // page/kit/words.ts — face. The words more than one part writes. Pure, so Node tests it as it is.
-import type { TrendBin } from "../../shared/contract.ts";
+import type { Milestone, Reason, TrendBin } from "../../shared/contract.ts";
 
 /** Every time on the page: "3:07pm", "12:00am" (UX-194). */
 export declare function fmtTime(epochSeconds: number): string;
@@ -949,6 +949,13 @@ export declare function fmtHours(hours: number): string;
 export declare function fmtCap(hours: number): string;
 /** "Sharp up", "Up", "Flat", "Down", "Sharp down" (UX-260). */
 export declare function binWords(bin: TrendBin): string;
+/** A milestone's title: the project, a space, the milestone (UX-031, api.md 6.2). */
+export declare function titleOf(milestone: Pick<Milestone, "project" | "milestone">): string;
+/**
+ * The words for a reason but needs_terry, which a Card and a project's hero both write (api.md 6.6; UX-273 for the
+ * budgets). `asOf` is the time a silent agent's age counts to; the caller chooses it.
+ */
+export declare function reasonWords(reason: Exclude<Reason, "needs_terry">, milestone: Milestone, asOf: number): string;
 ```
 
 ```ts
