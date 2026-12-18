@@ -1,1 +1,34 @@
-/* The departed part's look. Empty until its card builds it (docs/design.md, section 2.17). */
+/* The departed part's look: the off-the-board notice (brand.md section 8; page-hooks.md, "The displays"). The display's
+   dimming and its dot are the frame's. */
+
+section.page > .gone-note {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 10px;
+  border-radius: 12px;
+  background-color: var(--board);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  /* The notice is words, not figures. Without this it inherits body's tabular-nums, which spaces a name's hyphens and
+     digits ("cedar - lantern") and draws it unlike 1.0's notice (design/v1-reference/, project-departed.png). */
+  font-variant-numeric: normal;
+}
+
+.gone-note button {
+  display: block;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: inherit;
+  padding: 11px 14px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
