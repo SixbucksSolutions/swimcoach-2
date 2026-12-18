@@ -6,7 +6,7 @@ import type { Device, DisplayKey } from "../frame/api.ts";
 import { fmtCap, fmtDuration, fmtHours } from "../kit/words.ts";
 import type { OverviewModel, SlotGeometry, SlotItem } from "./api.ts";
 
-// The numbers below that overview.css also writes are this file's: model.test.ts holds the style sheet's to them.
+// The numbers below that overview.css also writes are this file's: style.test.ts holds the style sheet's to them.
 
 /** The room between two slots, and above the GO CODE REVIEW line (UX-141, UX-175). */
 export const GAP = 10;
