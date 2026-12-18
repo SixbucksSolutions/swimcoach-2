@@ -305,8 +305,8 @@ export function installOverview(page: PageApi, motion: OverviewMotion, strip: Ov
    * While the section's padding glides, the ResizeObserver can fire for the last time before the glide ends: #pages's
    * laid-out size stops changing a frame or so before the padding reaches rest. So a refit during a glide waits for
    * the glide to end and refits once more (localswim #0150). It waits only on the section's own animations, not its
-   * subtree's, and on none that runs forever, so the Cards' breath is never waited on. A refit that finds a wait
-   * already pending adds none. A cancelled glide rejects its finished promise; allSettled waits for that too, and the
+   * subtree's, so the Cards' breath, which runs on the Cards, is never among them; it also skips any that would run
+   * forever. A refit that finds a wait already pending adds none. A cancelled glide rejects its finished promise; allSettled waits for that too, and the
    * refit after it does nothing if the overview has nothing drawn. At rest no glide runs, so this waits on nothing.
    */
   function refitAtRest(): void {
