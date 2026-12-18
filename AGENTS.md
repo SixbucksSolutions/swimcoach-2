@@ -93,7 +93,10 @@ as `BASELINE.md` says.
 | The type check of every project | `npx tsc -b` |
 | The unit tests | `node --test "shared/**/*.test.ts" "server/**/*.test.ts" "command/**/*.test.ts" "page/**/*.test.ts" "tools/**/*.test.ts" "ci/**/*.test.ts"` |
 | The design's map of the contract and the UX ledger | `node tools/design-map/check.ts` |
-| The suites' claimed cases ([`docs/design.md`](docs/design.md) section 4.5) | `node ci/run-claims.ts` |
+| The suites' claimed cases ([`docs/design.md`](docs/design.md) section 4.5) | `dev/webkit-slot.sh node ci/run-claims.ts` |
+
+**Run by hand on this host, `node ci/run-claims.ts` MUST go through [`dev/webkit-slot.sh`](dev/webkit-slot.sh)**, as the
+table shows, because it installs WebKit and runs the browser suite's claimed cases.
 
 A pull request whose `check` fails MUST NOT merge. A branch is deleted when its pull request merges.
 

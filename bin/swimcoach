@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs swimcoach 2.0's command with Node, from any folder: agents run this file by its path.
+here=$(dirname -- "$0")
+exec node "$here/../command/main.ts" "$@"

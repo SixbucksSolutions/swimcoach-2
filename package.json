@@ -19,7 +19,7 @@
     "acceptance:claims": "node ci/run-claims.ts"
   },
   "dependencies": {
-    "commander": "15.1.0",
+    "commander": "15.0.0",
     "jose": "6.3.1",
     "preact": "11.3.0"
   },
