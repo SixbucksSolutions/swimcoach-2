@@ -17,9 +17,9 @@ RFC 2119 keywords; the capitals are load-bearing.
 | [2](#2-10s-repository-stops-deploying) | 1.0's repository stops deploying | No |
 | [3](#3-record-what-production-runs-now) | Record the version production runs, and its record | No |
 | [4](#4-check-wranglerjsonc-against-the-live-record) | Compare the whole of `wrangler.jsonc` with that record, and dry-run the deploy | No |
-| [5](#5-ready-agents-quiet-and-the-log) | Agents quiet, and the log running | No |
+| [5](#5-the-log-and-a-short-gap) | The log running, and what the gap between the hops costs | No |
 | [6](#6-hop-1-production-10-to-the-laptop) | Hop 1: production 1.0's board to a local service on the laptop | No |
-| [7](#7-nothing-reached-10-since-hop-1) | Nothing reached 1.0 since hop 1 | No |
+| [7](#7-what-reached-10-after-hop-1) | What reached 1.0 after hop 1 | No |
 | [8](#8-deploy-20) | Deploy 2.0 | **Yes** |
 | [9](#9-wait-until-20-alone-answers) | Wait until 2.0 alone answers | No |
 | [10](#10-hop-2-the-laptop-to-production-20-and-the-read-back) | Hop 2: the laptop's copy to production 2.0, and every card read back | Writes the cards |
@@ -47,9 +47,10 @@ RFC 2119 keywords; the capitals are load-bearing.
   [step 10](#10-hop-2-the-laptop-to-production-20-and-the-read-back) has matched.** For about two minutes 2.0's board
   is empty: an open page sees every project leave and come back, and every red card comes back as a new needs-you
   item, which chimes and jumps the page (UX-126, UX-127, UX-187). The same would happen on 1.0 with the same board.
-- **Agents SHOULD be quiet** from step 5 to step 11: no report and no stop (the plan, section 4, item 3). The
-  architect asks the sessions it can reach to hold their reports. [Step 5](#5-ready-agents-quiet-and-the-log) and
-  [step 7](#7-nothing-reached-10-since-hop-1) check it.
+- **Agents MAY keep reporting, and the sitting MAY start as soon as it is ready** (Terry, 2026-12-18, through the
+  architect: "I am the only user so it isn't disruptive"). The keeper's own reporter MAY keep running. Instead, the
+  time from hop 1 to hop 2 SHOULD be short, and [step 5](#5-the-log-and-a-short-gap) says what a report or a stop in
+  that gap costs.
 
 ## The rules of the sitting
 
@@ -75,7 +76,7 @@ RFC 2119 keywords; the capitals are load-bearing.
 - **No secret, account ID, address or version ID goes into the report.** The carry-over prints each service's address
   on its `From:` and `To:` lines, and the log prints every request's: write `<removed>` in each place before sending.
 - **Run it in one cmd window, top to bottom**, so the variables set in step 0 stay set. Two more windows hold the log
-  ([step 5](#5-ready-agents-quiet-and-the-log)) and the laptop's local service
+  ([step 5](#5-the-log-and-a-short-gap)) and the laptop's local service
   ([step 6](#6-hop-1-production-10-to-the-laptop)). The commands are for typing into cmd, not for a batch file; from a
   batch file, each `npm` and `npx` line MUST start with `call`.
 - **Never improvise a command that is not in this document.** A check that does not show what it expects is a
@@ -93,7 +94,6 @@ set "CLONE=%TEMP%\swimcoach-2-0142"
 set "REC=%TEMP%\swimcoach-2-0142-records"
 set "CFG=%USERPROFILE%\.secrets\swimcoach\cli.json"
 set "V1=C:\Projects\swimcoach"
-set "TRY=1"
 set "WRANGLER_HIDE_BANNER=true"
 git clone -c core.autocrlf=false https://github.com/SixbucksSolutions/swimcoach-2.git "%CLONE%"
 git -C "%CLONE%" checkout --detach %COMMIT%
@@ -234,7 +234,7 @@ node -e "const fs=process.getBuiltinModule('fs');const w=JSON.parse(fs.readFileS
   for the top level; this document does not pass an empty argument through the wrapper, and the check above shows the
   top level arrived.
 
-## 5. Ready: agents quiet, and the log
+## 5. The log, and a short gap
 
 **The log first.** Open a second cmd window and start it. Leave it running until the sitting ends, or until 1.0 alone
 answers after a rollback. It shows every request production gets, 1.0's now and 2.0's after the deploy, so a report or
@@ -255,19 +255,23 @@ set "WR=pwsh -NoProfile -ExecutionPolicy Bypass -File C:\Projects\swimcoach\scri
   line that looks like a token.
 - **Terry's own page polls every 5 seconds while it is open**, so the log is busy. What counts is a `POST` to
   `/api/2026-12-15/report` or `/api/2026-12-15/stop`.
+- **The architect confirms that no suite is pointed at production.**
 
-**Then the quiet check**, in the first window:
+**Agents MAY keep reporting through the sitting**, and the keeper's own reporter MAY keep running (Terry, 2026-12-18:
+"I am the only user so it isn't disruptive"). So **the time from hop 1 to the end of hop 2 SHOULD be as short as the
+steps allow**: steps 6 to 10 run straight through, with nothing between them but what they say. What that gap costs
+(tools/carry-over/README.md, "At the swap"):
 
-```bat
-node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\5-quiet.json"
-```
+| Sent in the gap | What happens |
+| --- | --- |
+| A report to 1.0, after hop 1 and before the deploy | Lost: 2.0 shows the card as hop 1 read it until that agent's next report |
+| A report to 2.0, after the deploy and before hop 2 reaches that card | Kept: hop 2 skips a card 2.0 already holds, and an agent's report is newer than the carry's |
+| A stop, to 1.0 after hop 1, or to 2.0 before hop 2 reaches that card | Undone: hop 2 brings the card back, and the stop MUST be sent again |
 
-- It prints `Saved <file>: <n> milestones, newest report <time>, now <time>.`, each time in Unix seconds and in UTC.
-- **The newest report SHOULD be at least 10 minutes before `now`.** If it is newer, an agent is still reporting:
-  tell the architect, and wait. If reports keep coming, the architect decides whether to go on; step 7 still catches
-  any that arrives between the hops.
-- **The architect confirms that no suite is pointed at production**, and that the agents it can reach are holding
-  their reports.
+**The keeper reads production's state just before hop 1 and after hop 2**, with `record.ts save`, which prints counts
+and times only, and compares them ([step 7](#7-what-reached-10-after-hop-1) and
+[step 10](#10-hop-2-the-laptop-to-production-20-and-the-read-back)). **Every milestone that differs goes to Terry,
+through the architect**, with what the table above says happened to it.
 
 ## 6. Hop 1: production 1.0 to the laptop
 
@@ -282,72 +286,63 @@ node tools\local-service\run.ts
 - It prints one line, `Ready. Config file: <path>`. Each start is a new, empty board on 127.0.0.1.
 - **If it prints `did not start` or anything else, stop it with Ctrl+C**, and report it. Nothing has changed.
 
-Back in the first window, set `LOCAL` to the path the `Ready.` line names, then record production 1.0's board and
-carry it, `--dry-run` first:
+Back in the first window, set `LOCAL` to the path the `Ready.` line names. Then read production 1.0, carry it to the
+laptop, `--dry-run` first, and read the laptop's copy, one line after another:
 
 ```bat
 set "LOCAL=<the config file the Ready line names>"
-node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\6-prod-1.0-%TRY%.json"
-node tools\carry-over\run.ts --from "%CFG%" --to "%LOCAL%" --dry-run > "%REC%\6-hop-1-dry-run-%TRY%.txt" 2>&1
+node tools\carry-over\run.ts --from "%CFG%" --to "%LOCAL%" --dry-run > "%REC%\6-hop-1-dry-run.txt" 2>&1
 echo carry exit %ERRORLEVEL%
-type "%REC%\6-hop-1-dry-run-%TRY%.txt"
+type "%REC%\6-hop-1-dry-run.txt"
 ```
 
-- **`6-prod-1.0-%TRY%.json` is the record**: production 1.0's state body, byte for byte, as `save` read it. Its
-  `Saved` line gives the count of milestones, `<n>`. Every later comparison is with this file.
 - **The dry run MUST print `carry exit 0`**, `From: <removed> (<CFG's path>), <n> milestones.`,
   `To: <removed> (<LOCAL's path>), 0 milestones.`, one `Would send` line for each milestone, and
-  `Dry run: <n> reports would be sent, 0 skipped, nothing sent.` A `<n>` that differs from the record's means a
-  report or a stop arrived in between: go to [step 7](#7-nothing-reached-10-since-hop-1)'s "If not".
+  `Dry run: <n> reports would be sent, 0 skipped, nothing sent.` `<n>` is the number of cards on Terry's board.
 - Exit 1 with `answered HTTP 404` for the `--to` side means 1.0's checkout serves an older API than production's:
   stop the local service, and report it. Nothing has changed.
 
-Then the carry, and the read-back of the laptop's copy:
-
 ```bat
-node tools\carry-over\run.ts --from "%CFG%" --to "%LOCAL%" > "%REC%\6-hop-1-%TRY%.txt" 2>&1
+node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\6-prod-1.0.json"
+node tools\carry-over\run.ts --from "%CFG%" --to "%LOCAL%" > "%REC%\6-hop-1.txt" 2>&1
 echo carry exit %ERRORLEVEL%
-type "%REC%\6-hop-1-%TRY%.txt"
-node tools\carry-over\record.ts save --config "%LOCAL%" --out "%REC%\6-local-%TRY%.json"
-node tools\carry-over\record.ts compare "%REC%\6-prod-1.0-%TRY%.json" "%REC%\6-local-%TRY%.json"
+type "%REC%\6-hop-1.txt"
+node tools\carry-over\record.ts save --config "%LOCAL%" --out "%REC%\6-local.json"
+node tools\carry-over\record.ts compare "%REC%\6-prod-1.0.json" "%REC%\6-local.json"
 echo record exit %ERRORLEVEL%
 ```
 
-- **Hop 1 MUST print `carry exit 0`** and end with `Done: <n> reports sent to <removed>, 0 skipped.`, with a
-  `Sending` and a `Sent` line for each.
-- **The comparison MUST print `Match: every kept field of every milestone, and the order.` and `record exit 0`.** It
+- **`6-prod-1.0.json` is the read before hop 1**: production 1.0's state body, byte for byte. Its `Saved` line gives
+  the count of milestones and the newest report's time.
+- **Hop 1 MUST print `carry exit 0`** and end with `Done: <m> reports sent to <removed>, 0 skipped.`, with a `Sending`
+  and a `Sent` line for each.
+- **`6-local.json` is the record**: what hop 1 carried, and what hop 2 sends. Every later comparison but step 7's is
+  with it.
+- **The comparison SHOULD print `Match: every kept field of every milestone, and the order.` and `record exit 0`.** It
   compares each field the carry-over keeps (`agent`, `project` and `milestone` as spelled, `active_hours`,
   `cap_hours`, the five lanes, `needs_me`, `finished`, `total`, `mode`, `metrics.work`, `metrics.clock` and
-  `metrics.rtr`) and the order. Its `Newest report:` line differs here, and that is expected: the local service
-  stamps its own time (tools/carry-over/README.md, "What changes at the swap").
-- **If either fails, nothing has changed in production.** Stop the local service with Ctrl+C, report the outputs,
-  and stop.
+  `metrics.rtr`) and the order. Its `Newest report:` line differs, and that is expected: the local service stamps its
+  own time (tools/carry-over/README.md, "What changes at the swap"). A `Differs:`, `Extra:` or `Missing:` line is an
+  agent's report or stop in the second between the read and the carry: the record holds the newer one. Write each
+  down for Terry, and go on.
+- **If hop 1 does not exit 0, nothing has changed in production.** Stop the local service with Ctrl+C, report the
+  outputs, and stop.
 
-## 7. Nothing reached 1.0 since hop 1
+## 7. What reached 1.0 after hop 1
 
-**Just before the deploy, read production 1.0 again**, and compare it with the record:
+**At once, read production 1.0 again**, and compare it with the record. Then go to step 8 at once, whatever it shows:
 
 ```bat
-node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\7-prod-1.0-again-%TRY%.json"
-node tools\carry-over\record.ts compare "%REC%\6-prod-1.0-%TRY%.json" "%REC%\7-prod-1.0-again-%TRY%.json"
-echo record exit %ERRORLEVEL%
+node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\7-prod-1.0-last.json"
+node tools\carry-over\record.ts compare "%REC%\6-local.json" "%REC%\7-prod-1.0-last.json"
 ```
 
-- **Both MUST hold:** `Match: every kept field of every milestone, and the order.`, and `Newest report: the same,
-  <time>.` A report that changed nothing the carry keeps still moves the newest report's time, so both lines are
-  needed. Then go to step 8 at once.
-- **If not, something reached 1.0 between the hops.** A report or a stop sent to 1.0 between hop 1 and the deploy is
-  lost (tools/carry-over/README.md, "At the swap"), so hop 1 runs again:
-  1. Stop the local service with Ctrl+C in its window, and start it again there with the same line. Set `LOCAL` to
-     the new `Ready.` line's path.
-  2. `set "TRY=2"` (then `3`), and run [step 6](#6-hop-1-production-10-to-the-laptop) again from its `save` line,
-     then this step. The files of each try keep their own names.
-  3. **After the third try, stop and tell the architect.** Agents are not quiet. Nothing has changed in production.
-- **Every later step reads `%TRY%` as it stands now**: the record is the last try's `6-prod-1.0-%TRY%.json`.
-
-**What still cannot be seen:** a report or a stop that reaches 1.0 in the seconds between this check and the deploy.
-The log shows it ([step 11](#11-the-checks) looks). A report lost that way is put right by the agent's next report.
-A stop lost that way brings the milestone back on 2.0, and MUST be sent again: the architect asks its agent.
+- **`Match` means nothing the carry keeps reached 1.0 since hop 1.** The `Newest report:` line differs, as in step 6.
+- **A `Differs:` or `Extra:` line is a report sent to 1.0 after hop 1, and it is lost** until that agent's next
+  report. **A `Missing:` line is a stop sent to 1.0 after hop 1, which hop 2 will undo.** Write each down for Terry.
+  Neither is a reason to wait or to run hop 1 again: the gap is short, and agents MAY report.
+- `7-prod-1.0-last.json` is 1.0's board as the deploy finds it, give or take the seconds to the deploy, and what
+  [Putting 1.0 back](#putting-10-back) compares 1.0's board with.
 
 ## 8. Deploy 2.0
 
@@ -394,7 +389,7 @@ Run the probe, the `node -e` line of step 3, every 30 seconds:
 powershell -NoProfile -Command Start-Sleep 30
 ```
 
-**2.0 alone reads:**
+**2.0 alone reads `2.0 files: 200 200`:**
 
 ```text
 Production, not swimcoach-test: true
@@ -402,13 +397,13 @@ State: 200 (0 milestones); with the test clock header: 400; 2.0 files: 200 200
 ```
 
 - **Go on to step 10 after two such lines in a row, 30 seconds apart, the second at least 60 seconds after the deploy
-  ended.** 2.0's board is empty until hop 2, so `0 milestones` is 2.0's state, and `<n> milestones` is 1.0's. If
-  Terry's board was empty at step 6, `<n>` is 0 too, and only `2.0 files` tells them apart.
+  ended.** 2.0's board holds only what agents have sent it since the deploy, so its count is 0 or a few, and 1.0's is
+  `<n>`. The files decide; the count is a second sign.
 - **Every other line is retried**, up to 10 tries, 5 minutes in all:
 
   | The line reads | Which version answered |
   | --- | --- |
-  | `State: 200 (<n> milestones)` | 1.0 answered the state |
+  | `State: 200 (<n> milestones)` | Most likely 1.0 answered the state |
   | `2.0 files: 200 404` or `404 200` | A mixed pair: 2.0 one request, 1.0 the other |
   | `2.0 files: 404 404` | 1.0 answered both |
   | A `500` in either state place | 2.0's Worker reaching a board object that still runs 1.0's class (real-address.md, run 2); check `tail.txt`, and report it |
@@ -423,43 +418,49 @@ State: 200 (0 milestones); with the test clock header: 400; 2.0 files: 200 200
 
 ## 10. Hop 2: the laptop to production 2.0, and the read-back
 
-`--dry-run` first, then the carry, then every card read back and compared with the record:
+`--dry-run` first, then the carry, then every card read back and compared with the record. **Hop 2 always passes
+`--skip-existing`**: an agent MAY have reported to 2.0 since the deploy, the carry-over refuses a target that holds any
+card without it, and with it a card 2.0 already holds is skipped and the agent's newer report kept:
 
 ```bat
-node tools\carry-over\run.ts --from "%LOCAL%" --to "%CFG%" --dry-run > "%REC%\10-hop-2-dry-run.txt" 2>&1
+node tools\carry-over\run.ts --from "%LOCAL%" --to "%CFG%" --skip-existing --dry-run > "%REC%\10-hop-2-dry-run.txt" 2>&1
 echo carry exit %ERRORLEVEL%
 type "%REC%\10-hop-2-dry-run.txt"
-node tools\carry-over\run.ts --from "%LOCAL%" --to "%CFG%" > "%REC%\10-hop-2.txt" 2>&1
+node tools\carry-over\run.ts --from "%LOCAL%" --to "%CFG%" --skip-existing > "%REC%\10-hop-2.txt" 2>&1
 echo carry exit %ERRORLEVEL%
 type "%REC%\10-hop-2.txt"
 node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\10-prod-2.0.json"
-node tools\carry-over\record.ts compare "%REC%\6-prod-1.0-%TRY%.json" "%REC%\10-prod-2.0.json"
+node tools\carry-over\record.ts compare "%REC%\6-local.json" "%REC%\10-prod-2.0.json"
 echo record exit %ERRORLEVEL%
 ```
 
-- **The dry run MUST print `carry exit 0`**, `To: <removed> (<CFG's path>), 0 milestones.` and
-  `Dry run: <n> reports would be sent, 0 skipped, nothing sent.` If `To:` shows `<n>` milestones, the state came from
-  1.0: go back to step 9's probe, and run this step again once it reads 2.0 alone twice.
-- **Hop 2 MUST print `carry exit 0`**, and end with `Done: <n> reports sent to <removed>, 0 skipped.` A `Skipped`
-  line saying a milestone `reached the target while this ran` is an agent's report to 2.0, newer than the carry's,
-  and is kept: report it.
-- **The read-back MUST print `Match: every kept field of every milestone, and the order.` and `record exit 0`.** Its
-  `Newest report:` line differs, as in step 6: 2.0 stamps the carry's own time. Every trend, chart and time restarts,
-  as tools/carry-over/README.md, "What changes at the swap", lists, and Terry has accepted (item 18).
-- **Once it matches, stop the local service** with Ctrl+C in its window. Its board and its config file go with it, so
-  hop 2 MUST have matched first. **Terry MAY open his page again now.**
+- **The dry run MUST print `carry exit 0`**, `From: <removed> (<LOCAL's path>), <m> milestones.`, and a `To:` line
+  whose count is 0 or a few. **If `To:` shows about `<n>` milestones, or the dry run skips every card, the state came
+  from 1.0**: send nothing, go back to step 9's probe, and run this step again once it reads 2.0 alone twice.
+- **Hop 2 MUST print `carry exit 0`**, and end with `Done: <k> reports sent to <removed>, <s> skipped.`, where `<k>`
+  and `<s>` add up to `<m>`. Each `Skipped` line is a card an agent reported to 2.0 first, and is kept: write it down
+  for Terry.
+- **The read-back SHOULD print `Match: every kept field of every milestone, and the order.` and `record exit 0`.**
+  Its `Newest report:` line differs, as in step 6: 2.0 stamps the carry's own time. Every trend, chart and time
+  restarts, as tools/carry-over/README.md, "What changes at the swap", lists, and Terry has accepted (item 18).
+- **A `Differs:` or `Extra:` line is an agent's report to 2.0**, before hop 2 reached its card or after: newer than the
+  record, and kept. Write each down for Terry, and go on.
+- **Then stop the local service** with Ctrl+C in its window, once nothing is `Missing:`. Its board and its config file
+  go with it. **Terry MAY open his page again now.**
+- **Tell Terry, through the architect, of every milestone that differed** in steps 6, 7 and 10, by the table in
+  [step 5](#5-the-log-and-a-short-gap): lost until its agent's next report, kept, or a stop undone that MUST be sent
+  again.
 
 **If hop 2 or the read-back does not pass:**
 
-- **Hop 2 stopped part way** (exit 1, with `Stopped after ...`): run hop 2 again with `--skip-existing` added, which
-  sends only what 2.0 does not hold yet, and run the `save` and `compare` lines again with `10-prod-2.0-2.json` in
-  place of `10-prod-2.0.json`.
-- **`Missing:` lines**: run hop 2 again with `--skip-existing`, as above. If a second run still leaves one missing, go
-  to [Putting 1.0 back](#putting-10-back).
-- **`Differs:` or `Extra:` lines**, with nothing missing: an agent reported to 2.0 after the deploy, and its report is
-  newer than the carry's. That is not a failure. Report each line, and the `POST` entries of `tail.txt` since the
-  deploy, and go on.
-- **Do not stop the local service until this passes**, or until 1.0 is back.
+- **Hop 2 stopped part way** (exit 1, with `Stopped after ...`): run the hop 2 line again as it is, since
+  `--skip-existing` sends only what 2.0 does not hold yet, then the `save` and `compare` lines with
+  `10-prod-2.0-2.json` in place of `10-prod-2.0.json`.
+- **A `Missing:` line**: look in `tail.txt` for a `POST` to `/api/2026-12-15/stop` after hop 2 ended. If there is one,
+  an agent stopped that card, and the line is not a failure: write it down for Terry. If there is none, run hop 2
+  again, as above. If a second run still leaves one missing with no stop in the log, go to
+  [Putting 1.0 back](#putting-10-back).
+- **Do not stop the local service until nothing is missing**, or until 1.0 is back.
 
 ## 11. The checks
 
@@ -551,8 +552,10 @@ node tools\carry-over\record.ts compare "%REC%\11-prod-2.0-after.json" "%REC%\12
 echo record exit %ERRORLEVEL%
 ```
 
-- Expected: `Match: ...` with `record exit 0`. This is 2.0 deployed over 2.0 for the first time, and its board
-  survives it. Any other result goes to the architect at once; it is not a reason to put 1.0 back by itself.
+- Expected: `Match: ...` with `record exit 0`, or only `Differs:` and `Extra:` lines for cards agents reported in the
+  minutes between, which `tail.txt`'s `POST` entries show. This is 2.0 deployed over 2.0 for the first time, and its
+  board survives it. A `Missing:` line with no stop in the log, or any other result, goes to the architect at once;
+  it is not a reason to put 1.0 back by itself.
 - **If the `deploy` job fails**, production still runs `%AFTER%`, which is what this sitting deployed. Report the
   job's log to the architect; nothing more is done here.
 - **Then end the log** with Ctrl+C and `Y` in its window, and close that window and the local service's.
@@ -621,10 +624,10 @@ echo record exit %ERRORLEVEL%
 - **`--version` MUST print `swimcoach` and 2.0's version**, the number in 2.0's `package.json`, not 1.0's: the one
   change Terry can see (vision section 1).
 - The report MUST print `Reported zz acceptance 0142 swap: 0 of 1 finished, 0.1 of 1 h used. New on the board.` and
-  `command exit 0`. The first comparison MUST show one `Extra:` line, for `"zz acceptance 0142 swap"`, no `Missing:`
-  or `Differs:` line, and end `No match.`: production 2.0 holds the report, and nothing else changed.
+  `command exit 0`. The first comparison MUST show an `Extra:` line for `"zz acceptance 0142 swap"`, and end
+  `No match.`: production 2.0 holds the report. Any other line is an agent's report or stop in those seconds.
 - The stop MUST print `Stopped tracking zz acceptance 0142 swap.` and `command exit 0`, and the last comparison MUST
-  print `Match: ...` and `record exit 0`.
+  NOT name `"zz acceptance 0142 swap"`. It prints `Match: ...` unless an agent reported meanwhile.
 - **If the report or the stop fails**, `C:\Projects\swimcoach` is not working for agents: tell the architect at once.
   Until it is fixed, `move` it aside and move 1.0's checkout back, whose command reaches production 2.0 as before.
 
@@ -658,7 +661,7 @@ as text, with every address and version ID removed:
 - The deploy's output names another Worker, or its check does not print `top level, which is production` (step 8).
 - The new version's record is not the top level exactly (step 8).
 - The probe does not read 2.0 alone within 10 tries, or reads the test clock on, or a `302`, `401` or `403` (step 9).
-- A second hop 2 still leaves a card missing (step 10).
+- A second hop 2 still leaves a card missing, with no agent's stop in the log (step 10).
 - Terry's page does not load, or does not show his cards (step 11).
 
 **The keeper MUST tell the architect at once, and MUST put 1.0 back unless the architect says to keep 2.0, when:**
@@ -680,9 +683,8 @@ then fails closed.
 
 **After a rollback, 1.0's board is as it was at the deploy, and what reached 2.0 in between is lost:** a report to
 2.0 since the deploy, beyond the carry's own, and a stop sent to 2.0. 2.0's board stays in its own object, but cannot
-be read once 1.0 answers. During the sitting agents are quiet, so normally nothing reached 2.0 but the carry and the
-suites' `zz acceptance` cards, which the suites removed. **If the probe reads `State: 200` from 2.0, save its board
-first and compare it with hop 2's read-back:**
+be read once 1.0 answers. Agents MAY report during the sitting, so 2.0 MAY hold newer reports than 1.0 by then.
+**If the probe reads `State: 200` from 2.0, save its board first and compare it with hop 2's read-back:**
 
 ```bat
 node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\R-prod-2.0.json"
@@ -784,15 +786,20 @@ type "%REC%\R-status-after-probe.txt"
 
 ```bat
 node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\R-prod-1.0-back.json"
-node tools\carry-over\record.ts compare "%REC%\6-prod-1.0-%TRY%.json" "%REC%\R-prod-1.0-back.json"
+node tools\carry-over\record.ts compare "%REC%\7-prod-1.0-last.json" "%REC%\R-prod-1.0-back.json"
 echo record exit %ERRORLEVEL%
 ```
 
-- Expected: `Match: ...` and `Newest report: the same, <time>.`, with `record exit 0`: 1.0's board as it was. Run it
-  before any carry back, which adds cards. The swap proof showed this across a stand-in's deploy (swap.md). **What 1.0
-  reads after 2.0's class has run in its object is 1.0's `2.0-questions.md`, item 21:** while 2.0 is deployed, 1.0's
-  object wakes for its daily alarm under 2.0's class, which makes its own `sc2_` tables there and never reads,
-  changes or drops another (`docs/design.md` 2.5). Any other result goes to the architect at once, whole.
+- Expected: `Match: ...` and `Newest report: the same, <time>.`, with `record exit 0`: 1.0's board as step 7 read it
+  just before the deploy. Run it before any carry back, which adds cards. A `Differs:`, `Extra:` or `Missing:` line
+  MAY be an agent's report or stop in the seconds between step 7 and the deploy, which `tail.txt` shows: report it.
+  The swap proof showed a board surviving a stand-in's deploy (swap.md). Any other result goes to the architect at
+  once, whole.
+- **2.0's class running in 1.0's object changes nothing 1.0 reads** (1.0's `2.0-questions.md`, item 21, answered
+  2026-12-18 by a 1.0 session, as behavior): while 2.0 is deployed, 1.0's object wakes for its daily alarm under 2.0's
+  class, which makes its own empty `sc2_` tables there and never touches another (`docs/design.md` 2.5). 1.0 reads,
+  serves and prunes its board as before. **The one difference: 1.0's daily prune of old samples MAY run up to a day
+  late** after the rollback, because the alarm 2.0's class left is the one that fires. Nothing needs doing about it.
 - Once 1.0 is back, stop the log with Ctrl+C, stop any local service with Ctrl+C, and report.
 
 **Report**, beside what step 14 lists: the `echo Before:` and `wrangler exit` lines, the whole of `R-rollback.txt`,
@@ -809,14 +816,16 @@ with Terry's word, and 2.0's deploy job stays stopped.
 - **2.0's board object**, `swimcoach-2.0-board`, holds the cards in its `sc2_` tables. For up to a minute after the
   deploy, 1.0's class MAY have run in it and made its own tables there; 2.0 ignores them (design 2.5).
 - **1.0's board object stays in the namespace, as it was at the deploy.** 2.0 never opens it (design 2.6). Its daily
-  alarm wakes it under 2.0's class, as item 21 says, and 2.0's class makes only its own `sc2_` tables there.
+  alarm wakes it under 2.0's class, and 2.0's class makes only its own empty `sc2_` tables there, which change
+  nothing 1.0 reads if it is ever put back; only its daily prune MAY run up to a day late (item 21).
 - **1.0's repository no longer deploys, and 2.0's deploys on every push to `main`** (`docs/design.md` 4.2).
 - **`C:\Projects\swimcoach` is a checkout of 2.0's `main`**, and 1.0's checkout is at its new place. Like 1.0's
   before it, the keeper keeps it at `origin/main`.
 
 ## How it was rehearsed
 
-On the EC2 host, on 2026-12-18, from 7:28pm to 7:35pm EST, with no credential and nothing deployed. Three local
+On the EC2 host, on 2026-12-18, from 7:28pm to 7:35pm EST and again at 7:44pm, with no credential and nothing
+deployed. Three local
 services stood in for production 1.0, the laptop's service and production 2.0: two of 1.0's, started from 1.0's
 checkout with its `tools/local-service`, and one of 2.0's, from this repository. Five cards were reported to the first
 with 2.0's command: an ask, a card in Needs Terry, a done milestone, two asks in Needs Terry, and a milestone over its
@@ -829,12 +838,15 @@ cap.
 | The probe against a config naming `swimcoach-test.` | `Production, not swimcoach-test: false`, exit 3, nothing sent |
 | `save` of production 1.0's stand-in | `Saved ...: 5 milestones, newest report ..., now ....` |
 | Hop 1's dry run, hop 1, `save` of the laptop's copy, `compare` | 5 would be sent; 5 sent, 0 skipped; `Match` |
-| `save` again before the deploy, `compare` | `Newest report: the same`, `Match` |
+| `save` of 1.0's stand-in again, `compare` with the first `save` | `Newest report: the same`, `Match` |
 | Hop 2's dry run, hop 2, `save` of 2.0's stand-in, `compare` with the record | 5 would be sent; 5 sent; `Match` |
+| At 7:44pm, three cards: a report to 1.0's stand-in after hop 1, then step 7's `compare` | `Differs:` naming the card and every changed field: lost until its agent's next report |
+| Then a report to 2.0's stand-in before hop 2, and hop 2 without `--skip-existing` | Refused: `the target already holds 1 milestone, and nothing was sent`: why hop 2 always passes it |
+| Hop 2 with `--skip-existing`, its dry run first, then `compare` with the record | 2 would be sent, 1 skipped; 2 sent, 1 skipped; `Differs:` for the agent's newer card, kept |
 | A second hop 2 | Refused, exit 1, nothing sent |
 | `save` over a file that is there | Refused, exit 2, the file unchanged |
 | **The negative control:** a report and a stop sent to production 1.0's stand-in after hop 1 | `Missing:` for the stopped card, `Differs:` naming every changed field of the reported one, `No match`, exit 1 |
-| A report that changes no kept field | `Match`, with the newest report's time changed: why step 7 needs both lines |
+| A report that changes no kept field | `Match`, with the newest report's time changed |
 | The carry-back: a new card, a changed card and a stop sent to 2.0's stand-in, then 2.0 to a local 2.0, then to 1.0 with `--skip-existing` | The new card sent back, the cards 1.0 held skipped; the comparison named the stopped card `Missing:` |
 
 `tools/carry-over/snapshot.test.ts` holds `save` and `compare` to the same in CI. The production dry run, without a
