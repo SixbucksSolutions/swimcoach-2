@@ -54,6 +54,24 @@ hops, on Terry's laptop, run by the keeper. Nothing on the EC2 host MAY reach pr
   again. So hop 1 SHOULD run just before the deploy, while no agent is reporting.
 - **Hop 2 sends what hop 1 read.** The proof shows two hops give each milestone the same fields and verdict as one.
 
+## The record and the read-back
+
+```text
+node tools/carry-over/record.ts save --config <file> --out <file>
+node tools/carry-over/record.ts compare <before> <after>
+```
+
+- **`save`** reads one service's state through a config file, as the carry-over does, and writes the body it answered
+  to a new file, byte for byte. It refuses a file that is there already. It prints the count of milestones, the
+  newest report's time and the service's `now`, and never the address or the token.
+- **`compare`** reads two saved state bodies and prints a `Missing:`, `Extra:` or `Differs:` line for each milestone
+  that is not the same in both, by every field the carry-over keeps (below), then the newest report's time in each,
+  a count, and `Match` or `No match`. It exits 0 on a match, 1 otherwise, and 2 when a file cannot be used.
+- **A report that changes no kept field still moves the newest report's time**, so a check that nothing reached a
+  service MUST read both lines: `Match` and `Newest report: the same`.
+- The production runbook, [`docs/proofs/swap-production.md`](../../docs/proofs/swap-production.md), uses both at every
+  hop. `snapshot.test.ts` is their test.
+
 ## What changes at the swap
 
 A report carries no time, so the target stamps every carried milestone with the time it arrived. **These are the
