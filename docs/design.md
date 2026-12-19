@@ -633,6 +633,11 @@ node tools/carry-over/run.ts --from <config> --to <config> [--dry-run] [--skip-e
   `active_hours`, `cap_hours` and `lanes` as they are, and `needs_me` unless it equals
   `needsMeSentence(lanes.needs_terry)` of `shared/contract.ts` (`api.md` 6.4), which the target makes again by
   itself. So every card, ask and finished milestone arrives, and no trend does (plan section 4, item 3).
+- **The swap's record and read-back** are `node tools/carry-over/record.ts save --config <file> --out <file>`, which
+  writes one service's state body to a new file byte for byte, and `compare <before> <after>`, which says, milestone by
+  milestone, whether every field the carry-over keeps, and the order, are the same in two saved bodies (localswim
+  #0142, `tools/carry-over/snapshot.ts`). The production runbook, `docs/proofs/swap-production.md`, records and checks
+  every hop with them.
 
 ### 2.10 The page: `frame`
 
