@@ -76,3 +76,104 @@ jobs:
       - name: The command suite, through bin\swimcoach.cmd in cmd
         shell: cmd
         run: node tools\local-service\run.ts -- node acceptance\cli\run.ts --command bin\swimcoach.cmd
+
+  # Production's deploy, from the swap on (localswim #0142; docs/design.md section 4.2;
+  # docs/proofs/swap-production.md, step 12). It runs on a push to main once check and windows have passed, and never
+  # on a pull request. It deploys wrangler.jsonc's top level, which is production's, over the Worker swimcoach, and
+  # fails closed: without both secrets, or with a dry run that does not show production's settings and Board's
+  # export, nothing is deployed.
+  deploy:
+    needs: [check, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One deploy at a time, each to the end. The queue follows when check and windows finish, not the order of the
+    # pushes, so the step before the deploy skips a commit that is no longer main's head.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      WRANGLER_HIDE_BANNER: "true"
+    steps:
+      - name: Both secrets are set, or nothing deploys
+        env:
+          # Wrangler's own names. Terry adds both as repository secrets. Only the steps that need them get them, so
+          # no package's install script, the build or the dry run sees the token.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then missing="$missing CLOUDFLARE_API_TOKEN"; fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then missing="$missing CLOUDFLARE_ACCOUNT_ID"; fi
+          if [ -n "$missing" ]; then
+            echo "::error::Nothing was deployed. These repository secrets are not set:$missing"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: The repository's own packages
+        run: npm ci
+      - name: The page
+        run: npm run build
+      # The checks the keeper made by hand before the swap (docs/proofs/swap-production.md, step 4). --env="" names
+      # the top level, and --name the Worker, so that neither a CLOUDFLARE_ENV nor a default can pick swimcoach-test.
+      - name: The dry run shows production's settings and Board's export
+        run: |
+          node_modules/.bin/wrangler deploy --env="" --name swimcoach --dry-run 2>&1 | tee "$RUNNER_TEMP/dry-run.txt"
+          if grep -q "no live" "$RUNNER_TEMP/dry-run.txt"; then
+            echo "::error::Nothing was deployed. Wrangler does not see Board's exports entry (docs/proofs/swap.md)."
+            exit 1
+          fi
+          if grep -q "SWIMCOACH_TEST_CLOCK" "$RUNNER_TEMP/dry-run.txt"; then
+            echo "::error::Nothing was deployed. Production MUST NOT define SWIMCOACH_TEST_CLOCK (contract/api.md 9)."
+            exit 1
+          fi
+          if ! grep -q "env.BOARD (Board)" "$RUNNER_TEMP/dry-run.txt"; then
+            echo "::error::Nothing was deployed. The dry run does not bind BOARD to Board."
+            exit 1
+          fi
+          node -e "const fs=process.getBuiltinModule('fs');const w=JSON.parse(fs.readFileSync('wrangler.jsonc','utf8').replace(/^\s*\/\/.*$/gm,''));const e=JSON.stringify(w.exports)==='{\"Board\":{\"type\":\"durable-object\",\"storage\":\"sqlite\"}}'&&!('migrations' in w);console.log('Board: '+(e?'exports unchanged, no migrations':'exports changed or a migration declared'));if(!e)process.exit(1)"
+          node -e "const fs=process.getBuiltinModule('fs');const w=JSON.parse(fs.readFileSync('wrangler.jsonc','utf8').replace(/^\s*\/\/.*$/gm,''));const t=w.env.test.vars.ACCESS_AUD,p=w.vars.ACCESS_AUD;const m=/env\.ACCESS_AUD \(\x22([0-9a-f]+)/.exec(fs.readFileSync(process.argv[1],'utf8'));const ok=m!==null&&p.startsWith(m[1])&&!t.startsWith(m[1]);console.log('ACCESS_AUD deployed: '+(ok?'top level, which is production':'not the top level'));process.exit(ok?0:1)" "$RUNNER_TEMP/dry-run.txt"
+      # The queue above follows when check and windows finish, and check takes longer, so an earlier push can come
+      # here after a later one. Only main's head deploys; an older commit is skipped, since the newer push deploys
+      # itself. The repository is public, so the read needs no token. A failed read deploys nothing.
+      - name: This commit is still main's head
+        id: head
+        run: |
+          head=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}" refs/heads/main | cut -f1)
+          if [ -z "$head" ]; then
+            echo "::error::Nothing was deployed. main's head could not be read."
+            exit 1
+          fi
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not deployed: ${GITHUB_SHA} is no longer main's head, ${head}, whose own push deploys it."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+      # No gradual deployment: Cloudflare does not support one with exports (docs/proofs/swap.md).
+      - name: Deploy to production
+        if: steps.head.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          node_modules/.bin/wrangler deploy --env="" --name swimcoach
+          --message "swimcoach-2 main ${GITHUB_SHA}"
+          --durable-objects-code-update-mode immediate
+      - name: What production runs now
+        if: steps.head.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node_modules/.bin/wrangler deployments status --name swimcoach

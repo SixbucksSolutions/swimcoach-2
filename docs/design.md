@@ -968,8 +968,8 @@ dist/                   built, never committed
 **These are in the repository with this design, and MUST be on `main` before turn 2 starts**, so that no two cards of
 turn 2 edit them. A turn 2 card that needs another dependency or setting asks the architect.
 
-- **`package.json`**, one for the repository: `"type": "module"`, `engines.node` 26, the version `2.0.0-dev`, and no
-  `bin`: the command is run by its path (`README.md` of 1.0). Each dependency is pinned to its exact latest version on
+- **`package.json`**, one for the repository: `"type": "module"`, `engines.node` 26, the version `2.0.0` (`2.0.0-dev`
+  until the swap, localswim #0142), and no `bin`: the command is run by its path (`README.md` of 1.0). Each dependency is pinned to its exact latest version on
   the day the file was made, 2026-12-17, and `package-lock.json` holds the rest. Runtime: `commander` 15.0.0, `jose`
   6.3.1, `preact` 11.3.0. Development: `typescript` 7.1.2, `wrangler` 4.176.0, `@cloudflare/workers-types`
   5.20261216.1, `@types/node` 26.6.12, `ajv` 8.20.0. The suites keep their own `acceptance/package.json`.
@@ -999,10 +999,33 @@ turn 2 edit them. A turn 2 card that needs another dependency or setting asks th
   which is `TEST_CLOCK_ON`. Vars are not inherited, and a deploy replaces them: **a deploy without the two Access
   settings fails closed**, and every request gets `401` (`api.md` 2). The production configuration MUST NOT define
   `SWIMCOACH_TEST_CLOCK` (`api.md` 9).
-- **Nothing deploys from this repository before the swap.** CI MUST NOT have a deploy job before turn 8: a deploy
-  from here would replace production. **Before turn 8 the keeper MUST compare the whole of `wrangler.jsonc` with
-  production's live version record**, and with `swimcoach-test`'s, and the architect corrects this file first if they
-  differ.
+- **From the swap on, CI deploys production from this repository** (localswim #0142). Until the swap nothing deployed
+  from here, because a deploy would have replaced 1.0; the keeper compared the whole of `wrangler.jsonc` with
+  production's live version record by hand, deployed 2.0, and the job landed in the same sitting
+  (`docs/proofs/swap-production.md`, steps 4 and 12). 1.0's repository stopped deploying in that sitting too. The job,
+  `deploy` in `.github/workflows/ci.yml`:
+  - **MUST run only on a push to `main`, and only once `check` and `windows` have passed.** It MUST NOT run on a pull
+    request.
+  - **MUST fail closed:** without both repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+    (Wrangler's own names), it deploys nothing and fails. A dry run comes first, and nothing deploys unless it binds
+    `BOARD` to `Board`, prints no `no live exports entry` warning, names no `SWIMCOACH_TEST_CLOCK`, and shows the top
+    level's `ACCESS_AUD`, and unless `wrangler.jsonc`'s top level declares `exports` exactly
+    `{"Board":{"type":"durable-object","storage":"sqlite"}}` and no `migrations`.
+  - **MUST give the two secrets only to the steps that need them:** the check that they are set, the deploy, and the
+    read of what production runs afterwards. No install, build or dry run sees them.
+  - **MUST deploy the top level over the Worker `swimcoach`** (`--env=""`, `--name swimcoach`), with
+    `--durable-objects-code-update-mode immediate`, and MUST NOT use a gradual deployment, which Cloudflare does not
+    support with `exports` (`docs/proofs/swap.md`). Nothing in CI deploys `env.test`.
+  - **Runs one deploy at a time, and MUST deploy only `main`'s head.** The queue follows when `check` and `windows`
+    finish, not the order of the pushes, so just before deploying the job reads `main`'s head, skips a commit that is
+    no longer it with a notice, since the newer push deploys itself, and deploys nothing if it cannot read it.
+- **A pull request that changes a setting of `wrangler.jsonc`'s top level changes production when it merges**, so it
+  MUST say so in its description. `Board`'s `exports` entry MUST NOT change: no migration, no rename, no delete,
+  because a rollback cannot cross a lifecycle change (`docs/proofs/swap.md`). The table changes of section 2.5 are
+  the store's own migrations, not Cloudflare's, and follow section 2.5's rules for the deploy window.
+- **Putting a previous version back is the keeper's, with `wrangler rollback`**, as
+  `docs/proofs/swap-production.md`'s "Putting 1.0 back" does it. A rollback to 1.0 MUST first stop this job, by
+  removing the `CLOUDFLARE_API_TOKEN` secret, or the next push to `main` deploys 2.0 again.
 - **Scripts**, with these names:
 
 | Script | Runs |
@@ -1088,9 +1111,11 @@ local, import or parameter (1.0's `docs/planning/2.0-questions.md`, item 28.5, w
 
 ### 4.5 CI and the suites
 
-**CI's jobs, `check` and `windows`, belong to no card, so no card edits `.github/workflows/ci.yml`, with two exceptions:
-T03-S02, Windows in CI (localswim #0129), added the `windows` job, and T05-S02, The look (localswim #0139), took the
-claims step out and made CI run every suite whole. `main` requires both jobs.** Beside T01-S01's steps, `check` runs, in
+**CI's jobs, `check`, `windows` and `deploy`, belong to no card, so no card edits `.github/workflows/ci.yml`, with three
+exceptions: T03-S02, Windows in CI (localswim #0129), added the `windows` job, T05-S02, The look (localswim #0139), took
+the claims step out and made CI run every suite whole, and T10-S01, The swap (localswim #0142), added the `deploy` job,
+which section 4.2 describes. `main` requires `check` and `windows`; `deploy` runs only after both, on a push to
+`main`.** Beside T01-S01's steps, `check` runs, in
 this order: a root `npm ci`, `npx tsc -b`, `node --test` over the unit tests, `node tools/design-map/check.ts`, then
 every suite whole, with no narrowing: `npm run acceptance:api`, `npm run acceptance:cli`, WebKit's install (`npx
 --prefix acceptance playwright install --with-deps webkit`), `npm run acceptance:ui` and `npm run acceptance:live`

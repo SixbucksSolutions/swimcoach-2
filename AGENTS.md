@@ -82,7 +82,9 @@ as `BASELINE.md` says.
 
 ## CI
 
-**Every pull request and every push to `main` runs two jobs, `check` and `windows`, and `main` requires both.** `windows`
+**Every pull request and every push to `main` runs two jobs, `check` and `windows`, and `main` requires both.** From the
+swap on (localswim #0142), a push to `main` then runs a third, `deploy`, which deploys `main` to production once both
+have passed ([`docs/design.md`](docs/design.md) section 4.2). So a merge to `main` is a deploy. `windows`
 (localswim #0129) runs the whole command suite on a Windows runner, in cmd, through `bin\swimcoach.cmd` and the local
 service; by hand on Windows that is `node tools\local-service\run.ts -- node acceptance\cli\run.ts --command
 bin\swimcoach.cmd`. `check` runs every suite whole (localswim #0139, [`docs/design.md`](docs/design.md) section 4.5):
