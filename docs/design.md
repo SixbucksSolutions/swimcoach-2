@@ -968,8 +968,8 @@ dist/                   built, never committed
 **These are in the repository with this design, and MUST be on `main` before turn 2 starts**, so that no two cards of
 turn 2 edit them. A turn 2 card that needs another dependency or setting asks the architect.
 
-- **`package.json`**, one for the repository: `"type": "module"`, `engines.node` 26, the version `2.0.0-dev`, and no
-  `bin`: the command is run by its path (`README.md` of 1.0). Each dependency is pinned to its exact latest version on
+- **`package.json`**, one for the repository: `"type": "module"`, `engines.node` 26, the version `2.0.0` (`2.0.0-dev`
+  until the swap, localswim #0142), and no `bin`: the command is run by its path (`README.md` of 1.0). Each dependency is pinned to its exact latest version on
   the day the file was made, 2026-12-17, and `package-lock.json` holds the rest. Runtime: `commander` 15.0.0, `jose`
   6.3.1, `preact` 11.3.0. Development: `typescript` 7.1.2, `wrangler` 4.176.0, `@cloudflare/workers-types`
   5.20261216.1, `@types/node` 26.6.12, `ajv` 8.20.0. The suites keep their own `acceptance/package.json`.

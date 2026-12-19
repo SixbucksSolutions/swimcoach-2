@@ -90,7 +90,7 @@ describe("parsing, in Commander's words", () => {
       assert.match(ran.stdout, /^Usage: swimcoach/u);
     }
     const version = await run(["--version", "stop", "-p", "x"]);
-    assert.deepEqual([version.code, version.stdout], [0, "swimcoach 2.0.0-dev\n"]);
+    assert.deepEqual([version.code, version.stdout], [0, "swimcoach 2.0.0\n"]);
   });
 
   test("help lines never wrap", async () => {
