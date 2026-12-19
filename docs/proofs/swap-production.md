@@ -307,7 +307,39 @@ and times only, and compares them ([step 7](#7-what-reached-10-after-hop-1) and
 [step 10](#10-hop-2-the-laptop-to-production-20-and-the-read-back)). **Every milestone that differs goes to Terry,
 through the architect**, with what the table above says happened to it.
 
+### The tail check
+
+**A tail can go silent without ending.** On 2026-12-18 the tail of the 7:05pm deploy to `swimcoach-test` kept
+running until 7:22pm, but its file held only the keeper's own probe at 7:05pm, though Terry used the page on two
+devices for about 17 minutes. Steps 10 and 11 read the log to tell an agent's stop from a missing card and to find
+every `500`, so **the keeper MUST run this check before [step 6](#6-hop-1-production-10-to-the-laptop), before hop 2
+in [step 10](#10-hop-2-the-laptop-to-production-20-and-the-read-back), and before step 11's
+[log reading](#11-the-checks)**, in the first window. It sends production one request to a path of its own,
+`/tail-check-` and the time in milliseconds, and looks for that path in `tail.txt` once a second for 10 seconds:
+
+```bat
+node -e "const fs=process.getBuiltinModule('fs');const c=JSON.parse(fs.readFileSync(process.env.CFG,'utf8').replace(/^\uFEFF/,''));const base=c.url.replace(/\/+$/,'');const k='/tail-check-'+Date.now();const f=process.getBuiltinModule('path').join(process.env.REC,'tail.txt');fetch(base+k,{headers:{'CF-Access-Client-Id':c.access_client_id,'CF-Access-Client-Secret':c.access_client_secret},redirect:'manual'}).then(r=>{console.log('Sent '+k+': '+r.status);let i=0;const w=()=>{const ok=fs.existsSync(f)&&fs.readFileSync(f,'utf8').includes(k);if(ok||++i>=10){console.log('Tail: '+(ok?'live, it logged '+k:'silent, '+k+' is not in tail.txt after 10 seconds'));process.exit(ok?0:1)}setTimeout(w,1000)};w()})"
+```
+
+- **It MUST print `Tail: live, it logged /tail-check-<n>`.** The first line, `Sent /tail-check-<n>: 404`, is the
+  request; both 1.0 and 2.0 answer the path `404` (measured on local services). A `302`, `401` or `403` there means
+  Access refused the token before the Worker saw it: stop and report it, as step 3 says.
+- **`Tail: silent, ...` means the tail is not delivering.** In the second window, end the tail with Ctrl+C and `Y`,
+  run step 5's `%WR% tail` line again, write down the time, and run this check again in the first window.
+- **If the restarted tail is still silent, write it down with both times, tell the architect, and go on.** What it
+  costs depends on where it is run:
+
+  | Silent before | What the log can no longer show |
+  | --- | --- |
+  | Step 6 | A stop sent in the gap (step 5's table), so step 11 cannot name one for the architect to ask about |
+  | Hop 2 in step 10 | An agent's stop: a `Missing:` line can no longer be cleared by the log, and goes to the architect |
+  | Step 11's log reading | Every `500`, exception and error of the sitting: step 11's log reading cannot pass, and goes to the architect |
+
+- **Each check is reported**, its lines with the time it ran, beside the probe lines.
+
 ## 6. Hop 1: production 1.0 to the laptop
+
+**First, [the tail check](#the-tail-check).** It MUST read `live`, or be handled as it says.
 
 **Start the local 1.0 service** in a third cmd window, from 1.0's checkout, with the test clock off and no command,
 and leave it running until step 10 says to stop it (tools/carry-over/README.md, "At the swap"):
@@ -467,7 +499,8 @@ type "%REC%\10-hop-2-dry-run.txt"
   whose count is 0 or a few. **If `To:` shows about `<n>` milestones, or the dry run skips every card, the state came
   from 1.0**: send nothing, go back to step 9's probe, and run this step again once it reads 2.0 alone twice.
 
-**Then the probe**, the `node -e` line of step 3, typed in full. **It MUST read 2.0 alone, `2.0 files: 200 200`**, with
+**Then [the tail check](#the-tail-check)**, which MUST read `live`, or be handled as it says. **Then the probe**, the
+`node -e` line of step 3, typed in full. **It MUST read 2.0 alone, `2.0 files: 200 200`**, with
 a state count of 0 or a few. Any other line: send nothing, go back to step 9, and run this step again from the dry run
 once the probe reads 2.0 alone twice. Then hop 2 and the read-back:
 
@@ -515,7 +548,9 @@ set "READBACK=%REC%\<the read-back that counts, for example 10-prod-2.0.json>"
 - **Hop 2 stopped part way** (exit 1, with `Stopped after ...`): run the hop 2 line again as it is, since
   `--skip-existing` sends only what 2.0 does not hold yet, then the `save` and `compare` lines with the next
   read-back's name in place of `10-prod-2.0.json`, then the probe.
-- **A `Missing:` line**: look in `tail.txt` for a `POST` to `/api/2026-12-15/stop` after hop 2 ended. If there is one,
+- **A `Missing:` line**: if the tail check before hop 2 read `silent` twice, the log cannot clear it: tell the
+  architect, who decides, and run nothing more for it. Otherwise, look in `tail.txt` for a `POST` to
+  `/api/2026-12-15/stop` after hop 2 ended. If there is one,
   an agent stopped that card, and the line is not a failure: write it down for Terry. If there is none, run hop 2
   again, as above. If a second run still leaves one missing with no stop in the log, go to
   [Putting 1.0 back](#putting-10-back).
@@ -570,7 +605,8 @@ echo record exit %ERRORLEVEL%
   `zz acceptance` project means a suite left one: report it. Any other line is an agent's report: report it, and go
   on.
 
-**The log.** In the second window, keep the tail running, and in the first:
+**The log.** In the second window, keep the tail running. In the first, run [the tail check](#the-tail-check), which
+MUST read `live`, or be handled as it says, and then:
 
 ```bat
 findstr /c:"/api/2026-12-15/stop" "%REC%\tail.txt"
@@ -632,7 +668,8 @@ address and version ID removed:
 - The whole of `3-status.txt`, `3-live-version.json`, `3-live-version.err`, `8-new-version.json`, `4-dry-run.txt`,
   `8-deploy.txt`, `8-status.txt` and `12-status.txt`, the rows of step 4's table as checked, each with what the
   record showed, and every `wrangler exit` line.
-- Every probe line, with its time.
+- Every probe line, with its time, and every line of [the tail check](#the-tail-check), with its time and each
+  restart of the tail.
 - **From the records, only these lines, never the files**: each `Saved` line, each `compare` output whole, and each
   carry-over's output with the `Sending` lines' bodies left out and the addresses removed. The bodies are Terry's
   cards.
@@ -937,6 +974,13 @@ cap.
 credential, printed `ACCESS_AUD deployed: top level, which is production`, listed `env.BOARD (Board)`, `env.ASSETS`,
 `env.ACCESS_TEAM_DOMAIN` and `env.ACCESS_AUD` and no `SWIMCOACH_TEST_CLOCK`, and ended `--dry-run: exiting now.`
 Without a credential it cannot read the live `exports`, so the `no live exports entry` check is the keeper's alone.
+
+**The tail check**, at about 8:27pm EST the same day, against a local 2.0 service and a local 1.0 service, with a
+`tail.txt` written by hand: both answered `Sent /tail-check-<n>: 404`. With no `tail.txt`, and with one holding only
+other requests, it printed `Tail: silent, ...` after 10 seconds and exited 1; with the path written into `tail.txt` 3
+seconds after the request, it printed `Tail: live, ...` and exited 0. Wrangler 4.176.0's `--format pretty` writes each
+request as its method, its whole URL, its outcome and its time, so the path is in the line; a real tail's line was not
+rehearsed here.
 
 **What was not rehearsed:** anything of Cloudflare's, which `swimcoach-test`'s three runs and the swap proof showed
 (real-address.md, swap.md); cmd's reading of the one-line probes, which follow the form the keeper ran there; and the
