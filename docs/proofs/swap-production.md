@@ -237,9 +237,14 @@ each row:
 | `compatibility_date` | Not later than `2026-12-16`, the file's | Stop if it is later |
 
 The record's `main_module`, handlers and version metadata are expected to differ: they are 1.0's code, which 2.0
-replaces. **Routes and cron triggers are not in a version's record**, and Wrangler 4.176.0 has no command that reads
-them; `wrangler.jsonc` declares neither, so the deploy's own output in [step 8](#8-deploy-20) shows them. **Any
-`Stop` here changes nothing, ends the sitting, and goes to the architect**, who corrects the file first (design 4.2).
+replaces. **Any `Stop` here changes nothing, ends the sitting, and goes to the architect**, who corrects the file
+first (design 4.2).
+
+**This sitting cannot see production's routes or cron triggers.** They are not in a version's record, Wrangler 4.176.0
+has no command that reads them, and `wrangler deploy` lists only those `wrangler.jsonc` declares, which is none, and
+leaves the Worker's own as they are. So they stay as they are through the deploy. The swap relies on the keeper's
+reading of the deployed 1.0 on 2026-12-17 (`docs/design.md` 4.2), which found no route; Terry MAY confirm in
+Cloudflare's dashboard, on the Worker's settings, that it has no route and no cron trigger.
 
 Then the dry run, which also checks that the deploy has `Board`'s export:
 
@@ -391,10 +396,6 @@ type "%REC%\8-status.txt"
 - Then: `wrangler exit 0`, and in `8-status.txt` one version at 100% that is not `%BEFORE%`, whose message is
   `localswim 0142: the swap to 2.0` in full. A message cut at its first space means the wrapper split a quoted
   argument: report it with the rest.
-- **The output's triggers MUST list one address, production's `workers.dev` address, and no route and no `schedule`
-  line.** It is the one place this sitting sees the Worker's routes and cron triggers, which a version's record does
-  not hold (step 4). `wrangler.jsonc` declares neither. Anything else listed there goes to the architect at once, by
-  name only: [When to put 1.0 back](#when-to-put-10-back) decides.
 - If the deploy fails and `8-status.txt` shows `%BEFORE%` alone at 100%, nothing changed: report the output, stop the
   local service, and stop. If any other version is at 100%, go to [Putting 1.0 back](#putting-10-back).
 
@@ -482,7 +483,8 @@ echo record exit %ERRORLEVEL%
 **Then the probe once more.** **It MUST read 2.0 alone, `2.0 files: 200 200`**, now with a count near `<m>`. If it
 does not, the read-back MAY have read 1.0's board, whose cards match the record too: its `Match` proves nothing. Go back
 to step 9's probe, and once it reads 2.0 alone twice, run the probe, then the `save` and `compare` lines with
-`10-prod-2.0-2.json` in place of `10-prod-2.0.json`, then the probe again. Hop 2 is not run again for this.
+the next read-back's name in place of `10-prod-2.0.json`, as below, then the probe again. Hop 2 is not run again for
+this.
 
 - **Hop 2 MUST print `carry exit 0`**, and end with `Done: <k> reports sent to <removed>, <s> skipped.`, where `<k>`
   and `<s>` add up to `<m>`. Each `Skipped` line is a card an agent reported to 2.0 first, and is kept: write it down
@@ -498,11 +500,21 @@ to step 9's probe, and once it reads 2.0 alone twice, run the probe, then the `s
   [step 5](#5-the-log-and-a-short-gap): lost until its agent's next report, kept, or a stop undone that MUST be sent
   again.
 
+**Each read-back of this step after the first gets its own name: `10-prod-2.0-2.json`, then `10-prod-2.0-3.json`,
+and so on, the next number not yet in `%REC%`, whichever path below or above asks for it.** `save` refuses a name that
+exists, with exit 2: then take the next number. **The read-back that counts is the newest whose probe after it read
+2.0 alone**, and steps 11 and [Putting 1.0 back](#putting-10-back) compare with it. Set `READBACK` to it once this
+step is done, and keep it in the report; if the window closes, it is the highest number in `%REC%` that passed:
+
+```bat
+set "READBACK=%REC%\<the read-back that counts, for example 10-prod-2.0.json>"
+```
+
 **If hop 2 or the read-back does not pass:**
 
 - **Hop 2 stopped part way** (exit 1, with `Stopped after ...`): run the hop 2 line again as it is, since
-  `--skip-existing` sends only what 2.0 does not hold yet, then the `save` and `compare` lines with
-  `10-prod-2.0-2.json` in place of `10-prod-2.0.json`.
+  `--skip-existing` sends only what 2.0 does not hold yet, then the `save` and `compare` lines with the next
+  read-back's name in place of `10-prod-2.0.json`, then the probe.
 - **A `Missing:` line**: look in `tail.txt` for a `POST` to `/api/2026-12-15/stop` after hop 2 ended. If there is one,
   an agent stopped that card, and the line is not a failure: write it down for Terry. If there is none, run hop 2
   again, as above. If a second run still leaves one missing with no stop in the log, go to
@@ -550,7 +562,7 @@ type "%REC%\11-cli.txt"
 
 ```bat
 node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\11-prod-2.0-after.json"
-node tools\carry-over\record.ts compare "%REC%\10-prod-2.0.json" "%REC%\11-prod-2.0-after.json"
+node tools\carry-over\record.ts compare "%READBACK%" "%REC%\11-prod-2.0-after.json"
 echo record exit %ERRORLEVEL%
 ```
 
@@ -664,11 +676,13 @@ then fails closed.
 **After a rollback, 1.0's board is as it was at the deploy, and what reached 2.0 in between is lost:** a report to
 2.0 since the deploy, beyond the carry's own, and a stop sent to 2.0. 2.0's board stays in its own object, but cannot
 be read once 1.0 answers. Agents MAY report during the sitting, so 2.0 MAY hold newer reports than 1.0 by then.
-**If the probe reads `State: 200` from 2.0, save its board first and compare it with hop 2's read-back:**
+**If the probe reads `State: 200` from 2.0, save its board first and compare it with hop 2's read-back**, the one
+`READBACK` names (step 10). Before step 10 has set it, there is none: run the `save` line alone, and go on to
+[The rollback](#the-rollback).
 
 ```bat
 node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\R-prod-2.0.json"
-node tools\carry-over\record.ts compare "%REC%\10-prod-2.0.json" "%REC%\R-prod-2.0.json"
+node tools\carry-over\record.ts compare "%READBACK%" "%REC%\R-prod-2.0.json"
 ```
 
 - **If it prints `Match`**, or the rollback is urgent (a `302`, `401` or `403`, the test clock on, or no `200`),
