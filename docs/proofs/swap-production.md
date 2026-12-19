@@ -25,21 +25,23 @@ RFC 2119 keywords; the capitals are load-bearing.
 | [10](#10-hop-2-the-laptop-to-production-20-and-the-read-back) | Hop 2: the laptop's copy to production 2.0, and every card read back | Writes the cards |
 | [11](#11-the-checks) | Terry's page, the API suite's clock-free tier, the command suite, the log | Writes and removes `zz acceptance` cards |
 | [12](#12-keep-20-and-20s-deploy-job-lands) | Keep 2.0, and 2.0's deploy job lands | CI deploys 2.0 again |
-| [13](#13-cprojectsswimcoach-becomes-20) | `C:\Projects\swimcoach` becomes a checkout of 2.0 | One `zz acceptance` card, removed |
-| [14](#14-the-tag-and-the-report) | The tag `v2.0.0`, and the report | No |
+| [13](#13-the-tag-and-the-report) | The tag `v2.0.0`, and the report | No |
 
-[Putting 1.0 back](#putting-10-back) says when to roll back, and how.
+[Putting 1.0 back](#putting-10-back) says when to roll back, and how. **`C:\Projects\swimcoach` is not part of the
+sitting**: it stays 1.0's checkout, whose command already reaches 2.0, until
+[Later, on Terry's word](#later-on-terrys-word-cprojectsswimcoach-becomes-20s-checkout).
 
 ## Before the sitting
 
 - **Terry's word.** He gave it on 2026-12-18 at about 7:20pm EST: "let's move to the swap". He has seen what restarts
   at the swap (1.0's `docs/planning/2.0-questions.md`, items 18, 21 and 23), and the architect confirms he accepts it.
-- **The architect gives** the commit to deploy (`COMMIT`, the head of `main`), and has ready two pull requests that
-  this document merges at named steps: **1.0's**, in `SixbucksSolutions/swimcoach`, which takes 1.0's deploy out of
-  its CI (merged at [step 2](#2-10s-repository-stops-deploying)), and **2.0's deploy job**, in
-  `SixbucksSolutions/swimcoach-2` (merged at [step 12](#12-keep-20-and-20s-deploy-job-lands)).
-- **Nothing else merges to either repository's `main` from step 2 until step 12 is done.** A push to 1.0's `main`
-  before its deploy is gone would deploy 1.0 over whatever runs; a push to 2.0's `main` changes what step 12 deploys.
+- **The architect gives** the commit to deploy (`COMMIT`, the head of `main`), and has **2.0's deploy job** pull
+  request ready in `SixbucksSolutions/swimcoach-2`, which the architect merges at
+  [step 12](#12-keep-20-and-20s-deploy-job-lands). **1.0's code does not change:** 1.0 stops deploying at
+  [step 2](#2-10s-repository-stops-deploying) by its CI workflow being turned off.
+- **Nothing else merges to 2.0's `main` from step 2 until step 12 is done**, because a push there changes what step 12
+  deploys. Documentation pushes to 1.0's `main` still work while its CI is off, because admins bypass its ruleset, and
+  they deploy nothing.
 - **Terry adds two repository secrets to `SixbucksSolutions/swimcoach-2`** before step 12: `CLOUDFLARE_API_TOKEN`, a
   Cloudflare API token that can deploy Workers on his account (Account, Workers Scripts, Edit), and
   `CLOUDFLARE_ACCOUNT_ID`. The names are Wrangler's own environment variables. He MAY add them at any time before.
@@ -109,7 +111,7 @@ node --version
 - **`CFG` is production's `cli.json`**, the file every agent's command reads (`contract/cli.md` section 5). The
   probes, the record and the suites read it themselves and never print it.
 - **`V1` is 1.0's checkout on the laptop.** The keeper's wrapper lives there, and so does the local 1.0 service of
-  step 6. [Step 13](#13-cprojectsswimcoach-becomes-20) moves it; from then on `V1` and `WR` name its new place.
+  step 6. It stays there through the sitting.
 - **Every `%WR%` line from here on MUST run in `%CLONE%`.** If the window changes folder, run `cd /d "%CLONE%"` first.
 
 ## 1. Install and build the page
@@ -128,25 +130,27 @@ npm run build
 ## 2. 1.0's repository stops deploying
 
 **Today every push to 1.0's `main` deploys 1.0** (the plan, section 4, item 4), and one after the swap would undo it.
-So it stops here, before anything is recorded, and a push cannot change the version step 3 records either.
-
-1. The architect, or the keeper on the architect's word, merges 1.0's pull request that takes the deploy out of its
-   CI.
-2. The architect, or the keeper, checks that the run its merge started on 1.0's `main` has finished, and ran no
-   deploy, and tells the other:
+**So 1.0's CI workflow is turned off here, with no change to 1.0's code**, before anything is recorded, so that no
+push can change the version step 3 records either. The keeper runs, in the first window:
 
 ```bat
-gh run list --repo SixbucksSolutions/swimcoach --branch main --limit 3
-gh run view <the run of the merge commit> --repo SixbucksSolutions/swimcoach
+gh run list --repo SixbucksSolutions/swimcoach --status in_progress
 ```
 
-- **The merge commit's run MUST have finished, and MUST show no deploy job.** If it deployed, or is still running,
-  wait for it to end and tell the architect before step 3: production may then run a new 1.0 version, which step 3
-  records as it finds it.
-- The pull request deploys nothing itself: its merge runs the workflow as the merged commit has it, without the
-  deploy.
-- **If the sitting stops before step 8**, 1.0 still runs, and its repository no longer deploys. The architect decides
-  whether to put the deploy back before the next sitting.
+- **It MUST print no run.** If a run is in progress, it MAY be deploying: wait for it to end, and run the line again
+  until it prints none. Production MAY then run a new 1.0 version, which step 3 records as it finds it.
+
+```bat
+gh workflow disable CI --repo SixbucksSolutions/swimcoach
+gh workflow list --all --repo SixbucksSolutions/swimcoach
+```
+
+- **`workflow list` MUST show `CI` as disabled** (`disabled_manually`). If it does not, stop and tell the architect.
+  Nothing has changed in production.
+- **From here on, a push to 1.0's `main` runs nothing and deploys nothing.** Documentation pushes still land, because
+  admins bypass 1.0's ruleset.
+- **If the sitting stops before step 8**, 1.0 still runs and its CI is off. The architect decides whether to turn it
+  on again before the next sitting, with `gh workflow enable CI --repo SixbucksSolutions/swimcoach`.
 
 ## 3. Record what production runs now
 
@@ -560,81 +564,12 @@ echo record exit %ERRORLEVEL%
   job's log to the architect; nothing more is done here.
 - **Then end the log** with Ctrl+C and `Y` in its window, and close that window and the local service's.
 
-## 13. `C:\Projects\swimcoach` becomes 2.0
+## 13. The tag and the report
 
-**Agents run the command by its absolute path, `C:\Projects\swimcoach\bin\swimcoach.cmd`**
-(`docs/agents/swimcoach-reporting.md`), with `cli.json` from its default place. That folder is 1.0's checkout today,
-and its command already reaches production 2.0, which speaks the same API, so this step is not urgent: it MAY wait
-until the keeper's work allows it, after step 12.
-
-**1.0's checkout moves aside first.** The keeper's wrapper `scripts\wrangler.ps1` is in it, and so is anything else
-the keeper runs from it. The keeper chooses its new place, `C:\Projects\swimcoach-1.0` unless the architect says
-otherwise, and tells the architect.
-
-1. **Nothing MAY run from `C:\Projects\swimcoach` while it moves**: no session, no reporter, no watcher, no service,
-   and no `%WR%` line, the log's included. Windows refuses to move a folder in use. If the move is refused, stop and
-   tell the architect; nothing is broken.
-
-```bat
-move C:\Projects\swimcoach C:\Projects\swimcoach-1.0
-set "V1=C:\Projects\swimcoach-1.0"
-set "WR=pwsh -NoProfile -ExecutionPolicy Bypass -File %V1%\scripts\wrangler.ps1"
-git clone -c core.autocrlf=false https://github.com/SixbucksSolutions/swimcoach-2.git C:\Projects\swimcoach
-cd /d C:\Projects\swimcoach
-git rev-parse HEAD
-npm ci
-npm ci --prefix acceptance
-```
-
-- **Every `%WR%` line from here on, those of [Putting 1.0 back](#putting-10-back) included, uses the new `WR`.**
-- `rev-parse` MUST print the head of 2.0's `main`, the commit step 12 deployed. Both installs MUST end without an
-  error: the command needs the runtime packages, and the suite its own.
-
-2. **The command suite there**, as the plan's section 4, item 5 asks, through the local service, as CI's `windows`
-   job runs it. It writes nothing to production:
-
-```bat
-node tools\local-service\run.ts -- node acceptance\cli\run.ts --command bin\swimcoach.cmd > "%REC%\13-cli-local.txt" 2>&1
-echo suite exit %ERRORLEVEL%
-type "%REC%\13-cli-local.txt"
-```
-
-- A pass is `suite exit 0`, `ℹ tests 56` and `ℹ pass 56`.
-
-3. **A report from the agents' path reaches production 2.0.** These lines run the command exactly as an agent does,
-   by its absolute path and with no `--config`, so it reads `%USERPROFILE%\.secrets\swimcoach\cli.json` by itself.
-   The project's name starts `zz acceptance`, so the suites' own clean-up covers it, and it has no ask and no card in
-   Needs Terry, so nothing turns red:
-
-```bat
-cd /d "%CLONE%"
-C:\Projects\swimcoach\bin\swimcoach.cmd --version
-node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\13-before.json"
-C:\Projects\swimcoach\bin\swimcoach.cmd report --agent claude --project "zz acceptance 0142" --milestone swap --active-hours 0.1 --cap-hours 1 --ready-for-work 1 --in-progress 0 --needs-terry 0 --ready-for-review 0 --completed 0
-echo command exit %ERRORLEVEL%
-node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\13-reported.json"
-node tools\carry-over\record.ts compare "%REC%\13-before.json" "%REC%\13-reported.json"
-C:\Projects\swimcoach\bin\swimcoach.cmd stop --project "zz acceptance 0142" --milestone swap
-echo command exit %ERRORLEVEL%
-node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\13-stopped.json"
-node tools\carry-over\record.ts compare "%REC%\13-before.json" "%REC%\13-stopped.json"
-echo record exit %ERRORLEVEL%
-```
-
-- **`--version` MUST print `swimcoach` and 2.0's version**, the number in 2.0's `package.json`, not 1.0's: the one
-  change Terry can see (vision section 1).
-- The report MUST print `Reported zz acceptance 0142 swap: 0 of 1 finished, 0.1 of 1 h used. New on the board.` and
-  `command exit 0`. The first comparison MUST show an `Extra:` line for `"zz acceptance 0142 swap"`, and end
-  `No match.`: production 2.0 holds the report. Any other line is an agent's report or stop in those seconds.
-- The stop MUST print `Stopped tracking zz acceptance 0142 swap.` and `command exit 0`, and the last comparison MUST
-  NOT name `"zz acceptance 0142 swap"`. It prints `Match: ...` unless an agent reported meanwhile.
-- **If the report or the stop fails**, `C:\Projects\swimcoach` is not working for agents: tell the architect at once.
-  Until it is fixed, `move` it aside and move 1.0's checkout back, whose command reaches production 2.0 as before.
-
-## 14. The tag and the report
-
-**The architect makes the tag `v2.0.0`**, at the commit production runs after step 12. The keeper sends the architect,
-as text, with every address and version ID removed:
+**The architect makes the tag `v2.0.0` at the merge commit of 2.0's deploy job pull request**, the commit step 12's CI
+deploy put on production, once step 12 has passed. That pull request sets `package.json`'s version to `2.0.0`, so
+`swimcoach --version` prints `swimcoach 2.0.0` from that commit on. The keeper sends the architect, as text, with every
+address and version ID removed:
 
 - `%COMMIT%`, Wrangler's version and Node's, and the time each step from 8 on began.
 - The whole of `3-status.txt`, `3-live-version.json`, `3-live-version.err`, `8-new-version.json`, `4-dry-run.txt`,
@@ -644,7 +579,7 @@ as text, with every address and version ID removed:
 - **From the records, only these lines, never the files**: each `Saved` line, each `compare` output whole, and each
   carry-over's output with the `Sending` lines' bodies left out and the addresses removed. The bodies are Terry's
   cards.
-- The whole of `11-api-clock-free.txt`, `11-cli.txt` and `13-cli-local.txt`, and the `suite exit` lines.
+- The whole of `11-api-clock-free.txt` and `11-cli.txt`, and the `suite exit` lines.
 - From `tail.txt`: every entry with a `500`, an exception, an error or `The request failed unexpectedly.`, whole; every
   `POST` to `/stop` with its time; the times the tail ended by itself; and how many entries there are in all.
 - What Terry said he saw.
@@ -652,7 +587,7 @@ as text, with every address and version ID removed:
 - **If 1.0 was put back:** what [Putting 1.0 back](#putting-10-back) asks for.
 
 **Keep the clone and `%REC%` until the architect says the sitting is done.** Then remove both: `cd /d %TEMP%`,
-`rd /s /q "%CLONE%"` and `rd /s /q "%REC%"`. The clone in `C:\Projects\swimcoach` stays.
+`rd /s /q "%CLONE%"` and `rd /s /q "%REC%"`.
 
 ## When to put 1.0 back
 
@@ -668,7 +603,7 @@ as text, with every address and version ID removed:
 
 - A case of either suite fails (step 11).
 - The log shows a `500`, an exception or an error outside step 9's minute (step 11).
-- Anything else in steps 8 to 13 does not do what this document expects.
+- Anything else in steps 8 to 12 does not do what this document expects.
 
 **After step 12**, 2.0 is kept, and a rollback is the architect's decision with Terry's word, never the keeper's
 alone. Then, before rolling back, **2.0's deploy job MUST be stopped**, or the next push to 2.0's `main` deploys 2.0
@@ -795,19 +730,28 @@ echo record exit %ERRORLEVEL%
   MAY be an agent's report or stop in the seconds between step 7 and the deploy, which `tail.txt` shows: report it.
   The swap proof showed a board surviving a stand-in's deploy (swap.md). Any other result goes to the architect at
   once, whole.
-- **2.0's class running in 1.0's object changes nothing 1.0 reads** (1.0's `2.0-questions.md`, item 21, answered
-  2026-12-18 by a 1.0 session, as behavior): while 2.0 is deployed, 1.0's object wakes for its daily alarm under 2.0's
+- **2.0's class running in 1.0's object changes nothing 1.0 reads** (1.0's `docs/planning/2.0-questions.md`, item
+  21, answered 2026-12-18 at 7:23pm EST by the keeper, a 1.0 session, as behavior, and recorded in 1.0's repository at
+  commit `b8bafee`; its MUST is met): while 2.0 is deployed, 1.0's object wakes for its daily alarm under 2.0's
   class, which makes its own empty `sc2_` tables there and never touches another (`docs/design.md` 2.5). 1.0 reads,
   serves and prunes its board as before. **The one difference: 1.0's daily prune of old samples MAY run up to a day
   late** after the rollback, because the alarm 2.0's class left is the one that fires. Nothing needs doing about it.
 - Once 1.0 is back, stop the log with Ctrl+C, stop any local service with Ctrl+C, and report.
 
-**Report**, beside what step 14 lists: the `echo Before:` and `wrangler exit` lines, the whole of `R-rollback.txt`,
+**Report**, beside what step 13 lists: the `echo Before:` and `wrangler exit` lines, the whole of `R-rollback.txt`,
 `R-status.txt`, and of `R-versions-deploy.txt` and `R-status-after-probe.txt` if they ran, every probe line with its
 time, and every `Saved` line and comparison of this section.
 
-**And 1.0's repository deploys again only by the architect's decision**: its pull request of step 2 is reverted there,
-with Terry's word, and 2.0's deploy job stays stopped.
+**Then 1.0's CI is turned on again**, so that 1.0 deploys from its repository as before, and 2.0's deploy job stays
+stopped:
+
+```bat
+gh workflow enable CI --repo SixbucksSolutions/swimcoach
+gh workflow list --all --repo SixbucksSolutions/swimcoach
+```
+
+- `workflow list` MUST show `CI` as `active`. Turning it on runs nothing by itself; the next push to 1.0's `main`
+  deploys 1.0, as before the sitting.
 
 ## What is left on production afterwards
 
@@ -819,8 +763,86 @@ with Terry's word, and 2.0's deploy job stays stopped.
   alarm wakes it under 2.0's class, and 2.0's class makes only its own empty `sc2_` tables there, which change
   nothing 1.0 reads if it is ever put back; only its daily prune MAY run up to a day late (item 21).
 - **1.0's repository no longer deploys, and 2.0's deploys on every push to `main`** (`docs/design.md` 4.2).
-- **`C:\Projects\swimcoach` is a checkout of 2.0's `main`**, and 1.0's checkout is at its new place. Like 1.0's
-  before it, the keeper keeps it at `origin/main`.
+- **`C:\Projects\swimcoach` is still 1.0's checkout.** Its command reaches production 2.0, which speaks the same API,
+  so agents' reports arrive. It becomes 2.0's checkout [later, on Terry's word](#later-on-terrys-word-cprojectsswimcoach-becomes-20s-checkout).
+- **1.0's CI is off** (step 2), and 1.0's code is unchanged.
+
+## Later, on Terry's word: `C:\Projects\swimcoach` becomes 2.0's checkout
+
+**This does not run in the sitting.** Agents run the command by its absolute path,
+`C:\Projects\swimcoach\bin\swimcoach.cmd` (`docs/agents/swimcoach-reporting.md`), with `cli.json` from its default
+place. That folder is 1.0's checkout, and its command already reaches production 2.0, which speaks the same API, so
+nothing in the swap needs this. It runs when Terry says, after the sitting is done.
+
+**What moves with 1.0's checkout:** it is the keeper's own folder. It holds the keeper's wrapper
+`scripts\wrangler.ps1`, the keeper's reporter `scripts\report-milestones.ps1` and its `scripts\milestones.json`, and
+anything else the keeper runs from it. All of them change path. The keeper chooses the new place,
+`C:\Projects\swimcoach-1.0` unless the architect says otherwise, tells the architect, and updates whatever starts
+them, its own session's folder included. [Putting 1.0 back](#putting-10-back) then uses the wrapper at the new place.
+
+1. **Nothing MAY run from `C:\Projects\swimcoach` while it moves**: no session, no reporter, no watcher, no service,
+   and no `%WR%` line. Windows refuses to move a folder in use. If the move is refused, stop and tell the architect;
+   nothing is broken.
+
+```bat
+set "CFG=%USERPROFILE%\.secrets\swimcoach\cli.json"
+set "REC=%TEMP%\swimcoach-2-0142-later"
+set "WRANGLER_HIDE_BANNER=true"
+mkdir "%REC%"
+move C:\Projects\swimcoach C:\Projects\swimcoach-1.0
+set "V1=C:\Projects\swimcoach-1.0"
+set "WR=pwsh -NoProfile -ExecutionPolicy Bypass -File %V1%\scripts\wrangler.ps1"
+git clone -c core.autocrlf=false https://github.com/SixbucksSolutions/swimcoach-2.git C:\Projects\swimcoach
+cd /d C:\Projects\swimcoach
+git rev-parse HEAD
+npm ci
+npm ci --prefix acceptance
+```
+
+- `rev-parse` MUST print the head of 2.0's `main`, which CI has deployed. Both installs MUST end without an error:
+  the command needs the runtime packages, and the suite its own.
+
+2. **The command suite there**, as the plan's section 4, item 5 asks, through the local service, as CI's `windows`
+   job runs it. It writes nothing to production:
+
+```bat
+node tools\local-service\run.ts -- node acceptance\cli\run.ts --command bin\swimcoach.cmd > "%REC%\L-cli-local.txt" 2>&1
+echo suite exit %ERRORLEVEL%
+type "%REC%\L-cli-local.txt"
+```
+
+- A pass is `suite exit 0`, `ℹ tests 56` and `ℹ pass 56`.
+
+3. **A report from the agents' path reaches production 2.0.** The `swimcoach.cmd` lines run the command exactly as an
+   agent does, by its absolute path and with no `--config`, so it reads `%USERPROFILE%\.secrets\swimcoach\cli.json`
+   by itself. The project's name starts `zz acceptance`, so the suites' own clean-up covers it, and it has no ask and
+   no card in Needs Terry, so nothing turns red:
+
+```bat
+C:\Projects\swimcoach\bin\swimcoach.cmd --version
+node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\L-before.json"
+C:\Projects\swimcoach\bin\swimcoach.cmd report --agent claude --project "zz acceptance 0142" --milestone swap --active-hours 0.1 --cap-hours 1 --ready-for-work 1 --in-progress 0 --needs-terry 0 --ready-for-review 0 --completed 0
+echo command exit %ERRORLEVEL%
+node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\L-reported.json"
+node tools\carry-over\record.ts compare "%REC%\L-before.json" "%REC%\L-reported.json"
+C:\Projects\swimcoach\bin\swimcoach.cmd stop --project "zz acceptance 0142" --milestone swap
+echo command exit %ERRORLEVEL%
+node tools\carry-over\record.ts save --config "%CFG%" --out "%REC%\L-stopped.json"
+node tools\carry-over\record.ts compare "%REC%\L-before.json" "%REC%\L-stopped.json"
+```
+
+- **`--version` MUST print `swimcoach 2.0.0`**, 2.0's version, not 1.0's: the one change Terry can see (vision
+  section 1).
+- The report MUST print `Reported zz acceptance 0142 swap: 0 of 1 finished, 0.1 of 1 h used. New on the board.` and
+  `command exit 0`. The first comparison MUST show an `Extra:` line for `"zz acceptance 0142 swap"`, and end
+  `No match.`: production 2.0 holds the report. Any other line is an agent's report or stop in those seconds.
+- The stop MUST print `Stopped tracking zz acceptance 0142 swap.` and `command exit 0`, and the last comparison MUST
+  NOT name `"zz acceptance 0142 swap"`. It prints `Match: ...` unless an agent reported meanwhile.
+- **If the report or the stop fails**, `C:\Projects\swimcoach` is not working for agents: tell the architect at once.
+  Until it is fixed, `move` it aside and move 1.0's checkout back, whose command reaches production 2.0 as before.
+
+4. **The keeper keeps `C:\Projects\swimcoach` at 2.0's `origin/main`**, as it kept 1.0's, and sends the architect
+   the outputs above. Then `rd /s /q "%REC%"`.
 
 ## How it was rehearsed
 
