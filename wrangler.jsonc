@@ -20,8 +20,9 @@
 // `compatibility_date` MUST NOT be later than the date of the workerd the pinned wrangler brings
 // (`npx workerd --version`), and SHOULD be that date.
 //
-// Nothing deploys from this repository before the swap (turn 8). The name is 1.0's because the swap
-// deploys 2.0 over it.
+// From the swap on, CI's deploy job deploys the top level over production's Worker on every push to main
+// (localswim #0142; docs/design.md section 4.2), so a change to a top-level setting changes production when
+// it merges. The name is 1.0's because the swap deployed 2.0 over it.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "swimcoach",
