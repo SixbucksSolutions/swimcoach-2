@@ -200,7 +200,7 @@ Then the probe. **It is the one probe of this document**, and every later step t
 one-line `node -e` command, typed in full:
 
 ```bat
-node -e "const c=JSON.parse(process.getBuiltinModule('fs').readFileSync(process.env.CFG,'utf8').replace(/^\uFEFF/,''));const base=c.url.replace(/\/+$/,'');const ok=!new URL(base).hostname.startsWith('swimcoach-test.');console.log('Production, not swimcoach-test: '+ok);if(!ok)process.exit(3);const h={'CF-Access-Client-Id':c.access_client_id,'CF-Access-Client-Secret':c.access_client_secret};const g=(p,x)=>fetch(base+p,{headers:{...h,...x},redirect:'manual'});const s='/api/2026-12-15/state';Promise.all([g(s),g(s,{'Swimcoach-Test-Now':'1794573043'}),g('/js/page/main.js'),g('/fonts/InterVariable-latin.woff2')]).then(async([a,b,m,f])=>{let n='';if(a.status===200){try{n=' ('+(await a.json()).milestones.length+' milestones)'}catch{n=' (not a state body)'}}console.log('State: '+a.status+n+'; with the test clock header: '+b.status+'; 2.0 files: '+m.status+' '+f.status)})"
+node -e "const c=JSON.parse(process.getBuiltinModule('fs').readFileSync(process.env.CFG,'utf8').replace(/^\uFEFF/,''));const base=c.url.replace(/\/+$/,'');const ok=!new URL(base).hostname.startsWith('swimcoach-test.');console.log('Production, not swimcoach-test: '+ok);if(!ok)process.exit(3);const h={'CF-Access-Client-Id':c.access_client_id,'CF-Access-Client-Secret':c.access_client_secret};const g=(p,x)=>fetch(base+p,{headers:{...h,...x},redirect:'manual'});const s='/api/2026-12-15/state';Promise.all([g(s),g(s,{'Swimcoach-Test-Now':'1794573043'}),g('/js/page/main.js'),g('/fonts/InterVariable-latin.woff2')]).then(async([a,b,m,f])=>{let n='';if(a.status===200){try{n=' ('+(await a.json()).milestones.length+' milestones)'}catch{n=' (not a state body)'}}console.log('State: '+a.status+n+'; with the test clock header: '+b.status+'; 2.0 files: '+m.status+' '+f.status)}).catch(e=>{console.log('Probe: the request did not complete ('+e.name+(e.cause&&e.cause.code?', '+e.cause.code:'')+')');process.exit(2)})"
 ```
 
 Expected here, with `<n>` the number of cards on Terry's board:
@@ -218,6 +218,10 @@ State: 200 (<n> milestones); with the test clock header: 400; 2.0 files: 404 404
 - If the first line says `false`, `cli.json` names `swimcoach-test`: stop and report it. A `302`, `401` or `403`
   means Access did not let the token through: stop and report it. A state that is not `200`, or a `2.0 files` that is
   not `404 404`, is not 1.0 as expected: stop and report it. Nothing has changed.
+- **`Probe: the request did not complete (<name>, <code>)`, with exit 2**, means a request never reached production:
+  the laptop's network, or the address. It prints the error's name and code only, never the address. **Wherever the
+  probe runs, that line is retried like any other line that is not what the step expects**, as step 9 says: every 30
+  seconds, up to 10 tries. Here, before anything has changed, a tenth such line means stop and report it.
 
 ## 4. Check `wrangler.jsonc` against the live record
 
@@ -307,7 +311,42 @@ and times only, and compares them ([step 7](#7-what-reached-10-after-hop-1) and
 [step 10](#10-hop-2-the-laptop-to-production-20-and-the-read-back)). **Every milestone that differs goes to Terry,
 through the architect**, with what the table above says happened to it.
 
+### The tail check
+
+**A tail can go silent without ending.** On 2026-12-18 the tail of the 7:05pm deploy to `swimcoach-test` kept
+running until 7:22pm, but its file held only the keeper's own probe at 7:05pm, though Terry used the page on two
+devices for about 17 minutes. Steps 10 and 11 read the log to tell an agent's stop from a missing card and to find
+every `500`, so **the keeper MUST run this check before [step 6](#6-hop-1-production-10-to-the-laptop), before hop 2
+in [step 10](#10-hop-2-the-laptop-to-production-20-and-the-read-back), and before step 11's
+[log reading](#11-the-checks)**, in the first window. It sends production one request to a path of its own,
+`/tail-check-` and the time in milliseconds, and looks for that path in `tail.txt` once a second for 10 seconds:
+
+```bat
+node -e "const fs=process.getBuiltinModule('fs');const c=JSON.parse(fs.readFileSync(process.env.CFG,'utf8').replace(/^\uFEFF/,''));const base=c.url.replace(/\/+$/,'');const k='/tail-check-'+Date.now();const f=process.getBuiltinModule('path').join(process.env.REC,'tail.txt');fetch(base+k,{headers:{'CF-Access-Client-Id':c.access_client_id,'CF-Access-Client-Secret':c.access_client_secret},redirect:'manual'}).then(r=>{console.log('Sent '+k+': '+r.status);let i=0;const w=()=>{const ok=fs.existsSync(f)&&fs.readFileSync(f,'utf8').includes(k);if(ok||++i>=10){console.log('Tail: '+(ok?'live, it logged '+k:'silent, '+k+' is not in tail.txt after 10 seconds'));process.exit(ok?0:1)}setTimeout(w,1000)};w()}).catch(e=>{console.log('Tail: silent, the request did not complete ('+e.name+(e.cause&&e.cause.code?', '+e.cause.code:'')+')');process.exit(2)})"
+```
+
+- **It MUST print `Tail: live, it logged /tail-check-<n>`.** The first line, `Sent /tail-check-<n>: 404`, is the
+  request; both 1.0 and 2.0 answer the path `404` (measured on local services). A `302`, `401` or `403` there means
+  Access refused the token before the Worker saw it: stop and report it, as step 3 says.
+- **`Tail: silent, the request did not complete (<name>, <code>)`, with exit 2**, means the check's request never
+  reached production, so it cannot show the tail is delivering: **it is treated as silent**, as below. It never prints
+  the address.
+- **`Tail: silent, ...` means the tail is not delivering.** In the second window, end the tail with Ctrl+C and `Y`,
+  run step 5's `%WR% tail` line again, write down the time, and run this check again in the first window.
+- **If the restarted tail is still silent, write it down with both times, tell the architect, and go on.** What it
+  costs depends on where it is run:
+
+  | Silent before | What the log can no longer show |
+  | --- | --- |
+  | Step 6 | A stop sent in the gap (step 5's table), so step 11 cannot name one for the architect to ask about |
+  | Hop 2 in step 10 | An agent's stop: a `Missing:` line can no longer be cleared by the log, and goes to the architect |
+  | Step 11's log reading | Every `500`, exception and error of the sitting: step 11's log reading cannot pass, and goes to the architect |
+
+- **Each check is reported**, its lines with the time it ran, beside the probe lines.
+
 ## 6. Hop 1: production 1.0 to the laptop
+
+**First, [the tail check](#the-tail-check).** It MUST read `live`, or be handled as it says.
 
 **Start the local 1.0 service** in a third cmd window, from 1.0's checkout, with the test clock off and no command,
 and leave it running until step 10 says to stop it (tools/carry-over/README.md, "At the swap"):
@@ -442,6 +481,7 @@ State: 200 (0 milestones); with the test clock header: 400; 2.0 files: 200 200
   | `2.0 files: 404 404` | 1.0 answered both |
   | A `500` in either state place | 2.0's Worker reaching a board object that still runs 1.0's class (real-address.md, run 2); check `tail.txt`, and report it |
   | `State: 404` with `400` | **On `swimcoach-test` this was a mixed pair**, its 1.0 serving an older API. Production's 1.0 serves the same API as 2.0, so here neither answered as expected: retry, and report it |
+  | `Probe: the request did not complete (...)` | Neither: the request never reached production (step 3). It counts as a try |
 
 - **If the tenth try is still not 2.0 alone, that is a failure:** keep the log running, and go to
   [Putting 1.0 back](#putting-10-back).
@@ -467,7 +507,8 @@ type "%REC%\10-hop-2-dry-run.txt"
   whose count is 0 or a few. **If `To:` shows about `<n>` milestones, or the dry run skips every card, the state came
   from 1.0**: send nothing, go back to step 9's probe, and run this step again once it reads 2.0 alone twice.
 
-**Then the probe**, the `node -e` line of step 3, typed in full. **It MUST read 2.0 alone, `2.0 files: 200 200`**, with
+**Then [the tail check](#the-tail-check)**, which MUST read `live`, or be handled as it says. **Then the probe**, the
+`node -e` line of step 3, typed in full. **It MUST read 2.0 alone, `2.0 files: 200 200`**, with
 a state count of 0 or a few. Any other line: send nothing, go back to step 9, and run this step again from the dry run
 once the probe reads 2.0 alone twice. Then hop 2 and the read-back:
 
@@ -515,7 +556,9 @@ set "READBACK=%REC%\<the read-back that counts, for example 10-prod-2.0.json>"
 - **Hop 2 stopped part way** (exit 1, with `Stopped after ...`): run the hop 2 line again as it is, since
   `--skip-existing` sends only what 2.0 does not hold yet, then the `save` and `compare` lines with the next
   read-back's name in place of `10-prod-2.0.json`, then the probe.
-- **A `Missing:` line**: look in `tail.txt` for a `POST` to `/api/2026-12-15/stop` after hop 2 ended. If there is one,
+- **A `Missing:` line**: if the tail check before hop 2 read `silent` twice, the log cannot clear it: tell the
+  architect, who decides, and run nothing more for it. Otherwise, look in `tail.txt` for a `POST` to
+  `/api/2026-12-15/stop` after hop 2 ended. If there is one,
   an agent stopped that card, and the line is not a failure: write it down for Terry. If there is none, run hop 2
   again, as above. If a second run still leaves one missing with no stop in the log, go to
   [Putting 1.0 back](#putting-10-back).
@@ -526,11 +569,15 @@ set "READBACK=%REC%\<the read-back that counts, for example 10-prod-2.0.json>"
 **Terry's page.** The probe, once more, then the page itself:
 
 ```bat
-node -e "const c=JSON.parse(process.getBuiltinModule('fs').readFileSync(process.env.CFG,'utf8').replace(/^\uFEFF/,''));const base=c.url.replace(/\/+$/,'');const h={'CF-Access-Client-Id':c.access_client_id,'CF-Access-Client-Secret':c.access_client_secret};const g=p=>fetch(base+p,{headers:h,redirect:'manual'});Promise.all([g('/'),g('/manifest.webmanifest'),g('/healthz')]).then(([a,b,d])=>console.log('Page: '+a.status+' '+a.headers.get('content-type')+'; manifest: '+b.status+'; healthz: '+d.status))"
+node -e "const c=JSON.parse(process.getBuiltinModule('fs').readFileSync(process.env.CFG,'utf8').replace(/^\uFEFF/,''));const base=c.url.replace(/\/+$/,'');const h={'CF-Access-Client-Id':c.access_client_id,'CF-Access-Client-Secret':c.access_client_secret};const g=p=>fetch(base+p,{headers:h,redirect:'manual'});Promise.all([g('/'),g('/manifest.webmanifest'),g('/healthz')]).then(([a,b,d])=>console.log('Page: '+a.status+' '+a.headers.get('content-type')+'; manifest: '+b.status+'; healthz: '+d.status)).catch(e=>{console.log('Page: the request did not complete ('+e.name+(e.cause&&e.cause.code?', '+e.cause.code:'')+')');process.exit(2)})"
 ```
 
 - Expected: the probe reads 2.0 alone with `<n>` milestones, and the second line reads
   `Page: 200 text/html; charset=utf-8; manifest: 200; healthz: 200`.
+- **`Page: the request did not complete (<name>, <code>)`, with exit 2**, means the page's requests never reached
+  production. It is retried as step 9's lines are, every 30 seconds, up to 10 tries, with the probe before each. If
+  the tenth still does not complete, tell the architect at once: the laptop cannot reach production, which says
+  nothing yet of Terry's page, and Terry's own look decides it.
 - **Then Terry opens the page on his devices, from the home screen as he always does, and says what he sees**, through
   the architect: his cards, with the verdicts item 18 lists. Nothing on his side changes (the plan, turn 10's proof).
 
@@ -570,7 +617,8 @@ echo record exit %ERRORLEVEL%
   `zz acceptance` project means a suite left one: report it. Any other line is an agent's report: report it, and go
   on.
 
-**The log.** In the second window, keep the tail running, and in the first:
+**The log.** In the second window, keep the tail running. In the first, run [the tail check](#the-tail-check), which
+MUST read `live`, or be handled as it says, and then:
 
 ```bat
 findstr /c:"/api/2026-12-15/stop" "%REC%\tail.txt"
@@ -632,7 +680,8 @@ address and version ID removed:
 - The whole of `3-status.txt`, `3-live-version.json`, `3-live-version.err`, `8-new-version.json`, `4-dry-run.txt`,
   `8-deploy.txt`, `8-status.txt` and `12-status.txt`, the rows of step 4's table as checked, each with what the
   record showed, and every `wrangler exit` line.
-- Every probe line, with its time.
+- Every probe line, with its time, and every line of [the tail check](#the-tail-check), with its time and each
+  restart of the tail.
 - **From the records, only these lines, never the files**: each `Saved` line, each `compare` output whole, and each
   carry-over's output with the `Sending` lines' bodies left out and the addresses removed. The bodies are Terry's
   cards.
@@ -762,6 +811,7 @@ State: 200 (<n> milestones); with the test clock header: 400; 2.0 files: 404 404
   | `State: 404` with `400` | **On `swimcoach-test` this was a mixed pair**, its 1.0 serving an older API. Production's 1.0 serves the same API as 2.0, so here neither answered as expected: retry, and report it |
   | A `500` in either state place | 1.0's Worker reaching a board object that still runs 2.0's class, the deploy window of item 23 the other way; check `tail.txt` |
   | A `302`, `401` or `403` in either place | Access refused the token: report it with the rest |
+  | `Probe: the request did not complete (...)` | Neither: the request never reached production (step 3). It counts as a try |
 
 - **If the tenth try still does not read 1.0 alone, stop retrying, and check what Cloudflare deploys:**
 
@@ -920,6 +970,7 @@ cap.
 | The probe against 1.0 | `State: 200 (4 milestones); with the test clock header: 400; 2.0 files: 404 404` |
 | The probe against 2.0 | `State: 200 (5 milestones); with the test clock header: 400; 2.0 files: 200 200` |
 | The probe against a config naming `swimcoach-test.` | `Production, not swimcoach-test: false`, exit 3, nothing sent |
+| The probe, the page line and the tail check against a config whose host does not resolve | `Probe: the request did not complete (TypeError, ENOTFOUND)`, and the same for `Page:` and `Tail: silent,`; exit 2 each, and the host in none of them. The probe line before this change printed it twice, in an uncaught `getaddrinfo ENOTFOUND` |
 | `save` of production 1.0's stand-in | `Saved ...: 5 milestones, newest report ..., now ....` |
 | Hop 1's dry run, hop 1, `save` of the laptop's copy, `compare` | 5 would be sent; 5 sent, 0 skipped; `Match` |
 | `save` of 1.0's stand-in again, `compare` with the first `save` | `Newest report: the same`, `Match` |
@@ -937,6 +988,13 @@ cap.
 credential, printed `ACCESS_AUD deployed: top level, which is production`, listed `env.BOARD (Board)`, `env.ASSETS`,
 `env.ACCESS_TEAM_DOMAIN` and `env.ACCESS_AUD` and no `SWIMCOACH_TEST_CLOCK`, and ended `--dry-run: exiting now.`
 Without a credential it cannot read the live `exports`, so the `no live exports entry` check is the keeper's alone.
+
+**The tail check**, at about 8:27pm EST the same day, against a local 2.0 service and a local 1.0 service, with a
+`tail.txt` written by hand: both answered `Sent /tail-check-<n>: 404`. With no `tail.txt`, and with one holding only
+other requests, it printed `Tail: silent, ...` after 10 seconds and exited 1; with the path written into `tail.txt` 3
+seconds after the request, it printed `Tail: live, ...` and exited 0. Wrangler 4.176.0's `--format pretty` writes each
+request as its method, its whole URL, its outcome and its time, so the path is in the line; a real tail's line was not
+rehearsed here.
 
 **What was not rehearsed:** anything of Cloudflare's, which `swimcoach-test`'s three runs and the swap proof showed
 (real-address.md, swap.md); cmd's reading of the one-line probes, which follow the form the keeper ran there; and the
