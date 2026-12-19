@@ -1009,11 +1009,16 @@ turn 2 edit them. A turn 2 card that needs another dependency or setting asks th
   - **MUST fail closed:** without both repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
     (Wrangler's own names), it deploys nothing and fails. A dry run comes first, and nothing deploys unless it binds
     `BOARD` to `Board`, prints no `no live exports entry` warning, names no `SWIMCOACH_TEST_CLOCK`, and shows the top
-    level's `ACCESS_AUD`.
+    level's `ACCESS_AUD`, and unless `wrangler.jsonc`'s top level declares `exports` exactly
+    `{"Board":{"type":"durable-object","storage":"sqlite"}}` and no `migrations`.
+  - **MUST give the two secrets only to the steps that need them:** the check that they are set, the deploy, and the
+    read of what production runs afterwards. No install, build or dry run sees them.
   - **MUST deploy the top level over the Worker `swimcoach`** (`--env=""`, `--name swimcoach`), with
     `--durable-objects-code-update-mode immediate`, and MUST NOT use a gradual deployment, which Cloudflare does not
     support with `exports` (`docs/proofs/swap.md`). Nothing in CI deploys `env.test`.
-  - Runs one deploy at a time, in the order of the pushes.
+  - **Runs one deploy at a time, and MUST deploy only `main`'s head.** The queue follows when `check` and `windows`
+    finish, not the order of the pushes, so just before deploying the job reads `main`'s head, skips a commit that is
+    no longer it with a notice, since the newer push deploys itself, and deploys nothing if it cannot read it.
 - **A pull request that changes a setting of `wrangler.jsonc`'s top level changes production when it merges**, so it
   MUST say so in its description. `Board`'s `exports` entry MUST NOT change: no migration, no rename, no delete,
   because a rollback cannot cross a lifecycle change (`docs/proofs/swap.md`). The table changes of section 2.5 are
