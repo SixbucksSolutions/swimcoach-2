@@ -45,13 +45,16 @@ hops, on Terry's laptop, run by the keeper. Nothing on the EC2 host MAY reach pr
    off and no command (`node tools/local-service/run.ts`), and keep it running. Carry from production's 1.0 to it,
    `--dry-run` first: `--from` is the production config file, `--to` the one its `Ready.` line names.
 2. **Deploy 2.0.**
-3. **After the deploy, hop 2:** carry from that local service to production's 2.0, `--dry-run` first, at once.
-   Then stop the local service with SIGTERM. Its board and its config file go with it, so hop 2 MUST have exited 0
-   first.
+3. **After the deploy, hop 2:** carry from that local service to production's 2.0, `--dry-run` first, at once, and
+   always with `--skip-existing`: an agent MAY have reported to 2.0 since the deploy, and the card it reported is
+   skipped and its newer report kept. Then stop the local service with SIGTERM. Its board and its config file go
+   with it, so hop 2 MUST have exited 0 first.
 
 - **A report or a stop sent to 1.0 between hop 1 and the deploy is lost.** 2.0 gets the report hop 1 read, and a
   stopped milestone comes back on 2.0. The agent's next report puts a lost report right; a lost stop MUST be sent
-  again. So hop 1 SHOULD run just before the deploy, while no agent is reporting.
+  again. Agents MAY keep reporting through the swap (Terry, 2026-12-18: "I am the only user so it isn't
+  disruptive"), so the time from hop 1 to hop 2 SHOULD be short instead. `docs/proofs/swap-production.md`, step 5,
+  says what a report or a stop in that gap costs.
 - **Hop 2 sends what hop 1 read.** The proof shows two hops give each milestone the same fields and verdict as one.
 
 ## The record and the read-back

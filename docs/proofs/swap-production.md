@@ -38,10 +38,10 @@ sitting**: it stays 1.0's checkout, whose command already reaches 2.0, until
 - **The architect gives** the commit to deploy (`COMMIT`, the head of `main`), and has **2.0's deploy job** pull
   request ready in `SixbucksSolutions/swimcoach-2`, which the architect merges at
   [step 12](#12-keep-20-and-20s-deploy-job-lands). **1.0's code does not change:** 1.0 stops deploying at
-  [step 2](#2-10s-repository-stops-deploying) by its CI workflow being turned off.
+  [step 2](#2-10s-repository-stops-deploying) by its workflows being turned off.
 - **Nothing else merges to 2.0's `main` from step 2 until step 12 is done**, because a push there changes what step 12
-  deploys. Documentation pushes to 1.0's `main` still work while its CI is off, because admins bypass its ruleset, and
-  they deploy nothing.
+  deploys. Documentation pushes to 1.0's `main` still work while its workflows are off, because admins bypass its
+  ruleset, and they deploy nothing.
 - **Terry adds two repository secrets to `SixbucksSolutions/swimcoach-2`** before step 12: `CLOUDFLARE_API_TOKEN`, a
   Cloudflare API token that can deploy Workers on his account (Account, Workers Scripts, Edit), and
   `CLOUDFLARE_ACCOUNT_ID`. The names are Wrangler's own environment variables. He MAY add them at any time before.
@@ -86,6 +86,11 @@ sitting**: it stays 1.0's checkout, whose command already reaches 2.0, until
 - **Report every probe line, and the start of every step from 8 on, with the time it ran**, in `h:mmam` form, in the
   laptop's time zone.
 - **From step 8 on, [When to put 1.0 back](#when-to-put-10-back) decides.**
+- **swap.md's last MUST, that steps 3 to 5 of its outline run as one try/finally that puts 1.0 back, is not carried
+  here, and that is a departure the architect accepted on 2026-12-18.** A sitting that keeps 2.0 when it succeeds
+  cannot be one try/finally. [When to put 1.0 back](#when-to-put-10-back) replaces it: **from step 8 on, every failure
+  path in this document ends in [Putting 1.0 back](#putting-10-back), or goes to the architect**, who decides whether
+  to put 1.0 back.
 
 ## 0. Get ready
 
@@ -130,27 +135,46 @@ npm run build
 ## 2. 1.0's repository stops deploying
 
 **Today every push to 1.0's `main` deploys 1.0** (the plan, section 4, item 4), and one after the swap would undo it.
-**So 1.0's CI workflow is turned off here, with no change to 1.0's code**, before anything is recorded, so that no
-push can change the version step 3 records either. The keeper runs, in the first window:
+**So every active workflow of 1.0's repository is turned off here, with no change to 1.0's code**, before anything is
+recorded, so that no push can change the version step 3 records either. Besides `CI`, 1.0's repository holds
+throwaway probe workflows, and this document does not read them to learn which deploy, so **every workflow that shows
+`active` MUST be turned off**. The keeper runs, in the first window:
 
 ```bat
-gh run list --repo SixbucksSolutions/swimcoach --status in_progress
+gh workflow list --all --repo SixbucksSolutions/swimcoach > "%REC%\2-workflows-before.txt"
+type "%REC%\2-workflows-before.txt"
 ```
 
-- **It MUST print no run.** If a run is in progress, it MAY be deploying: wait for it to end, and run the line again
-  until it prints none. Production MAY then run a new 1.0 version, which step 3 records as it finds it.
+- **Each line is a workflow's name, its state and its ID**, separated by tabs. Write down the name and ID of every
+  line whose state is `active`: these, and only these, are turned on again if 1.0 is put back.
+  `2-workflows-before.txt` keeps them if the window closes.
+- Then turn each of them off by its ID, one line per workflow, and list them again:
 
 ```bat
-gh workflow disable CI --repo SixbucksSolutions/swimcoach
-gh workflow list --all --repo SixbucksSolutions/swimcoach
+gh workflow disable <the ID of an active workflow> --repo SixbucksSolutions/swimcoach
+gh workflow list --all --repo SixbucksSolutions/swimcoach > "%REC%\2-workflows-after.txt"
+type "%REC%\2-workflows-after.txt"
 ```
 
-- **`workflow list` MUST show `CI` as disabled** (`disabled_manually`). If it does not, stop and tell the architect.
-  Nothing has changed in production.
+- **`2-workflows-after.txt` MUST show no workflow as `active`.** Each one turned off shows `disabled_manually`. If one
+  is still `active`, run its `disable` line again; if it stays `active`, stop and tell the architect. Nothing has
+  changed in production.
+- Then check that no run that started before is still going:
+
+```bat
+gh run list --repo SixbucksSolutions/swimcoach --limit 10 > "%REC%\2-runs.txt"
+type "%REC%\2-runs.txt"
+```
+
+- **Every line MUST start with `completed`.** A line that starts with `queued`, `waiting`, `pending`, `requested` or
+  `in_progress` is a run that MAY still deploy: wait, and run the two lines again until every line starts with
+  `completed`. A run of 1.0's `CI` takes about 11 minutes. Production MAY then run a new 1.0 version, which step 3
+  records as it finds it.
 - **From here on, a push to 1.0's `main` runs nothing and deploys nothing.** Documentation pushes still land, because
   admins bypass 1.0's ruleset.
-- **If the sitting stops before step 8**, 1.0 still runs and its CI is off. The architect decides whether to turn it
-  on again before the next sitting, with `gh workflow enable CI --repo SixbucksSolutions/swimcoach`.
+- **If the sitting stops before step 8**, 1.0 still runs and its workflows are off. The architect decides whether to
+  turn them on again before the next sitting, with one `gh workflow enable <ID> --repo SixbucksSolutions/swimcoach`
+  line for each workflow `2-workflows-before.txt` shows `active`.
 
 ## 3. Record what production runs now
 
@@ -209,12 +233,13 @@ each row:
 | `ACCESS_TEAM_DOMAIN` | A text binding whose value is exactly the top level's `ACCESS_TEAM_DOMAIN` | Stop: 2.0 would answer every request with `401` |
 | `ACCESS_AUD` | A text binding whose value is exactly the top level's `ACCESS_AUD`, not `env.test`'s | Stop, for the same reason |
 | `SWIMCOACH_TEST_CLOCK` | No such binding: production MUST NOT define it (`api.md` 9) | Stop |
-| Anything else | No other binding, secret, route or cron trigger | Stop, and report the names only, never a value |
+| Anything else | No other binding or secret | Stop, and report the names only, never a value |
 | `compatibility_date` | Not later than `2026-12-16`, the file's | Stop if it is later |
 
 The record's `main_module`, handlers and version metadata are expected to differ: they are 1.0's code, which 2.0
-replaces. **Any `Stop` here changes nothing, ends the sitting, and goes to the architect**, who corrects the file
-first (design 4.2).
+replaces. **Routes and cron triggers are not in a version's record**, and Wrangler 4.176.0 has no command that reads
+them; `wrangler.jsonc` declares neither, so the deploy's own output in [step 8](#8-deploy-20) shows them. **Any
+`Stop` here changes nothing, ends the sitting, and goes to the architect**, who corrects the file first (design 4.2).
 
 Then the dry run, which also checks that the deploy has `Board`'s export:
 
@@ -366,6 +391,10 @@ type "%REC%\8-status.txt"
 - Then: `wrangler exit 0`, and in `8-status.txt` one version at 100% that is not `%BEFORE%`, whose message is
   `localswim 0142: the swap to 2.0` in full. A message cut at its first space means the wrapper split a quoted
   argument: report it with the rest.
+- **The output's triggers MUST list one address, production's `workers.dev` address, and no route and no `schedule`
+  line.** It is the one place this sitting sees the Worker's routes and cron triggers, which a version's record does
+  not hold (step 4). `wrangler.jsonc` declares neither. Anything else listed there goes to the architect at once, by
+  name only: [When to put 1.0 back](#when-to-put-10-back) decides.
 - If the deploy fails and `8-status.txt` shows `%BEFORE%` alone at 100%, nothing changed: report the output, stop the
   local service, and stop. If any other version is at 100%, go to [Putting 1.0 back](#putting-10-back).
 
@@ -422,14 +451,26 @@ State: 200 (0 milestones); with the test clock header: 400; 2.0 files: 200 200
 
 ## 10. Hop 2: the laptop to production 2.0, and the read-back
 
-`--dry-run` first, then the carry, then every card read back and compared with the record. **Hop 2 always passes
-`--skip-existing`**: an agent MAY have reported to 2.0 since the deploy, the carry-over refuses a target that holds any
-card without it, and with it a card 2.0 already holds is skipped and the agent's newer report kept:
+`--dry-run` first, then the carry, then every card read back and compared with the record, **with the probe just
+before hop 2 and again right after the read-back**, so that a late answer from 1.0 cannot pass for 2.0's board. **Hop
+2 always passes `--skip-existing`**: an agent MAY have reported to 2.0 since the deploy, the carry-over refuses a target
+that holds any card without it, and with it a card 2.0 already holds is skipped and the agent's newer report kept:
 
 ```bat
 node tools\carry-over\run.ts --from "%LOCAL%" --to "%CFG%" --skip-existing --dry-run > "%REC%\10-hop-2-dry-run.txt" 2>&1
 echo carry exit %ERRORLEVEL%
 type "%REC%\10-hop-2-dry-run.txt"
+```
+
+- **The dry run MUST print `carry exit 0`**, `From: <removed> (<LOCAL's path>), <m> milestones.`, and a `To:` line
+  whose count is 0 or a few. **If `To:` shows about `<n>` milestones, or the dry run skips every card, the state came
+  from 1.0**: send nothing, go back to step 9's probe, and run this step again once it reads 2.0 alone twice.
+
+**Then the probe**, the `node -e` line of step 3, typed in full. **It MUST read 2.0 alone, `2.0 files: 200 200`**, with
+a state count of 0 or a few. Any other line: send nothing, go back to step 9, and run this step again from the dry run
+once the probe reads 2.0 alone twice. Then hop 2 and the read-back:
+
+```bat
 node tools\carry-over\run.ts --from "%LOCAL%" --to "%CFG%" --skip-existing > "%REC%\10-hop-2.txt" 2>&1
 echo carry exit %ERRORLEVEL%
 type "%REC%\10-hop-2.txt"
@@ -438,9 +479,11 @@ node tools\carry-over\record.ts compare "%REC%\6-local.json" "%REC%\10-prod-2.0.
 echo record exit %ERRORLEVEL%
 ```
 
-- **The dry run MUST print `carry exit 0`**, `From: <removed> (<LOCAL's path>), <m> milestones.`, and a `To:` line
-  whose count is 0 or a few. **If `To:` shows about `<n>` milestones, or the dry run skips every card, the state came
-  from 1.0**: send nothing, go back to step 9's probe, and run this step again once it reads 2.0 alone twice.
+**Then the probe once more.** **It MUST read 2.0 alone, `2.0 files: 200 200`**, now with a count near `<m>`. If it
+does not, the read-back MAY have read 1.0's board, whose cards match the record too: its `Match` proves nothing. Go back
+to step 9's probe, and once it reads 2.0 alone twice, run the probe, then the `save` and `compare` lines with
+`10-prod-2.0-2.json` in place of `10-prod-2.0.json`, then the probe again. Hop 2 is not run again for this.
+
 - **Hop 2 MUST print `carry exit 0`**, and end with `Done: <k> reports sent to <removed>, <s> skipped.`, where `<k>`
   and `<s>` add up to `<m>`. Each `Skipped` line is a card an agent reported to 2.0 first, and is kept: write it down
   for Terry.
@@ -572,6 +615,8 @@ deploy put on production, once step 12 has passed. That pull request sets `packa
 address and version ID removed:
 
 - `%COMMIT%`, Wrangler's version and Node's, and the time each step from 8 on began.
+- The whole of `2-workflows-before.txt`, `2-workflows-after.txt` and the last `2-runs.txt`: workflow names, states and
+  IDs, and runs, none of them a secret.
 - The whole of `3-status.txt`, `3-live-version.json`, `3-live-version.err`, `8-new-version.json`, `4-dry-run.txt`,
   `8-deploy.txt`, `8-status.txt` and `12-status.txt`, the rows of step 4's table as checked, each with what the
   record showed, and every `wrangler exit` line.
@@ -674,7 +719,7 @@ type "%REC%\R-status.txt"
 3. If it fails again, deploy the version directly:
 
 ```bat
-%WR% versions deploy %BEFORE%@100 --name swimcoach --message "localswim %RUN%: back to 1.0" --yes > "%REC%\R-versions-deploy.txt" 2>&1
+%WR% versions deploy %BEFORE%@100 --name swimcoach --message "localswim %RUN%: back to 1.0" --yes --durable-objects-code-update-mode immediate > "%REC%\R-versions-deploy.txt" 2>&1
 type "%REC%\R-versions-deploy.txt"
 %WR% deployments status --name swimcoach
 ```
@@ -742,16 +787,18 @@ echo record exit %ERRORLEVEL%
 `R-status.txt`, and of `R-versions-deploy.txt` and `R-status-after-probe.txt` if they ran, every probe line with its
 time, and every `Saved` line and comparison of this section.
 
-**Then 1.0's CI is turned on again**, so that 1.0 deploys from its repository as before, and 2.0's deploy job stays
-stopped:
+**Then 1.0's workflows are turned on again**, exactly those `%REC%\2-workflows-before.txt` shows `active` (step 2),
+so that 1.0 deploys from its repository as before, and 2.0's deploy job stays stopped. One `enable` line for each, by
+its ID, then the list:
 
 ```bat
-gh workflow enable CI --repo SixbucksSolutions/swimcoach
+type "%REC%\2-workflows-before.txt"
+gh workflow enable <the ID of a workflow that was active> --repo SixbucksSolutions/swimcoach
 gh workflow list --all --repo SixbucksSolutions/swimcoach
 ```
 
-- `workflow list` MUST show `CI` as `active`. Turning it on runs nothing by itself; the next push to 1.0's `main`
-  deploys 1.0, as before the sitting.
+- `workflow list` MUST show each of those workflows as `active`, and every other one as `2-workflows-before.txt`
+  showed it. Turning them on runs nothing by itself; the next push to 1.0's `main` deploys 1.0, as before the sitting.
 
 ## What is left on production afterwards
 
@@ -765,7 +812,8 @@ gh workflow list --all --repo SixbucksSolutions/swimcoach
 - **1.0's repository no longer deploys, and 2.0's deploys on every push to `main`** (`docs/design.md` 4.2).
 - **`C:\Projects\swimcoach` is still 1.0's checkout.** Its command reaches production 2.0, which speaks the same API,
   so agents' reports arrive. It becomes 2.0's checkout [later, on Terry's word](#later-on-terrys-word-cprojectsswimcoach-becomes-20s-checkout).
-- **1.0's CI is off** (step 2), and 1.0's code is unchanged.
+- **1.0's workflows are off**, each one `2-workflows-before.txt` showed `active` (step 2), and 1.0's code is
+  unchanged.
 
 ## Later, on Terry's word: `C:\Projects\swimcoach` becomes 2.0's checkout
 
